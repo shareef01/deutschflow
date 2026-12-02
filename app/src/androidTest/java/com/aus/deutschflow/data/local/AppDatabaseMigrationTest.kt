@@ -1,5 +1,6 @@
 package com.aus.deutschflow.data.local
 
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -321,43 +323,23 @@ class AppDatabaseMigrationTest {
         }
     }
 
-    /**
-     * The other half of the same migration: with the duplicates gone, the unique index
-     * must actually be in force, or the next save puts one straight back.
-     */
     @Test
-    fun theWordIsUniqueOnceTheMigrationHasRun() {
+    fun migration6To7EnforcesTheHistoricalCaseInsensitiveIndex() {
+        val insert = "INSERT INTO vocabulary (germanText, englishTranslation, timestamp, " +
+            "exampleSentence, article, plural, conjugation) VALUES (?, 'dog', 1000, '', '', '', '')"
         helper.createDatabase(TEST_DB, 6).use { db ->
-            db.execSQL(
-                "INSERT INTO vocabulary " +
-                    "(germanText, englishTranslation, timestamp, exampleSentence, " +
-                    "article, plural, conjugation) " +
-                    "VALUES ('Hund', 'dog', 1000, '', '', '', '')"
-            )
+            db.execSQL(insert, arrayOf("Hund"))
         }
 
-        helper.runMigrationsAndValidate(TEST_DB, 7, true, MIGRATION_6_7)
-
-        val database = openAsReleaseWould()
-        try {
-            // Same word, different case: the index is NOCASE, so this is the same word.
-            runBlocking {
-                database.vocabularyDao().save(
-                    VocabularyEntity(
-                        germanText = "hund",
-                        englishTranslation = "dog",
-                        article = "der"
-                    )
-                )
+        helper.runMigrationsAndValidate(TEST_DB, 7, true, MIGRATION_6_7).use { db ->
+            assertThrows(SQLiteConstraintException::class.java) {
+                db.execSQL(insert, arrayOf("hund"))
             }
-
-            val saved = runBlocking { database.vocabularyDao().getAllVocabulary().first() }
-            assertEquals(1, saved.size)
-            // Merged into the row that was already there, keeping its spelling.
-            assertEquals("Hund", saved.first().germanText)
-            assertEquals("der", saved.first().article)
-        } finally {
-            database.close()
+            db.query("SELECT germanText FROM vocabulary").use { rows ->
+                assertEquals(1, rows.count)
+                assertTrue(rows.moveToFirst())
+                assertEquals("Hund", rows.getString(0))
+            }
         }
     }
 

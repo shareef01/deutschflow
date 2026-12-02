@@ -116,8 +116,15 @@ class BackupManagerIntegrationTest {
         val source = sourceDb.vocabularyDao()
         val target = targetDb.vocabularyDao()
         target.save(VocabularyEntity(germanText = "Haus", englishTranslation = "house"))
-        val bench = VocabularyEntity(germanText = "Bank", englishTranslation = "bench", article = "die", interval = 3, reviewCount = 2)
-        val finance = VocabularyEntity(germanText = "Bank", englishTranslation = "financial institution", article = "die", interval = 10, reviewCount = 5)
+        val now = System.currentTimeMillis()
+        val bench = VocabularyEntity(
+            germanText = "Bank", englishTranslation = "bench", article = "die",
+            interval = 3, reviewCount = 2, nextReview = now + 3 * 86_400_000L
+        )
+        val finance = VocabularyEntity(
+            germanText = "Bank", englishTranslation = "financial institution", article = "die",
+            interval = 10, reviewCount = 5, nextReview = now + 10 * 86_400_000L
+        )
         for ((card, rating) in listOf(bench to "GOOD", finance to "EASY")) {
             source.save(card, separateSense = true)
             val stored = requireNotNull(source.findByRemoteId(card.remoteId))
