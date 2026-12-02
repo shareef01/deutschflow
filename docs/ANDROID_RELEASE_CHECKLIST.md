@@ -4,11 +4,11 @@ Use this checklist for the candidate built from the audited working tree. The ba
 
 ## Data and learning
 
-- [ ] Run the complete migration suite from exported historical schemas, with an explicit 20 → 21 case and an upgrade from a signed prior version on device.
+- [x] Run the historical migration suite, including 20 → 21 and 21 → 22. Rehearse a signed, minified v21 → v22 upgrade on a physical phone using the isolated benchmark package.
 - [ ] Rehearse restore and export in both directions with Android and PWA v1–v3 fixtures, a renamed card, review history, conflicting spellings, and an encrypted envelope. Confirm the rollback outcome for conflicting imports.
-- [ ] Establish a supported recovery path for libraries that already hold duplicate vocabulary UUIDs.
+- [x] Repair duplicate vocabulary UUIDs during migration and preserve the cards, schedules, and review links.
 - [x] Implement independent lexical senses in Android and the PWA, including identical spellings and articles. Keep existing review history with the original card.
-- [ ] Verify manual Add, Edit, Undo and a v4 backup restore on a physical Android upgrade.
+- [x] Verify manual Add, Edit, Undo and a cross-client v4 backup restore on the isolated physical Android upgrade.
 - [ ] Run the large-library import/export check on a low-memory Android phone and record peak heap and elapsed time. Include interruptions during read and transaction.
 - [ ] Verify review behavior through clock and zone changes and process death. Track persisted submission IDs if the product needs idempotency across independent sessions.
 
@@ -22,8 +22,10 @@ Use this checklist for the candidate built from the audited working tree. The ba
 
 ## Candidate build and accessibility
 
-- [ ] Execute candidate CI with the min SDK and supported intermediate OS levels and add target API 37 to the platform smoke matrix after verifying the system image.
-- [ ] Build a minified signed candidate and validate the signing fingerprint, artifact integrity and install upgrade. Run the optimized variant through study, backup restoration, navigation and audio on device.
+- [x] Run candidate CI on the minimum SDK and intermediate platform levels. All seven jobs passed.
+- [ ] Add API 37 to the recurring CI smoke matrix after verifying the runner image.
+- [x] Build minified signed release artifacts, verify their signing fingerprint, and exercise the release-equivalent benchmark package on the Pixel 7.
+- [ ] Assign a new version code for Play promotion and rehearse a production-package upgrade from the intended distribution channel before publishing.
 - [ ] Verify TalkBack order and announcements, Switch Access, keyboard focus, 200% font scaling, reduced motion, portrait/landscape, and compact/expanded layouts in both locales and themes.
 - [ ] Record optimized startup and frame measurements on representative hardware. Confirm the large-data improvements with end-to-end traces, including Android memory pressure and notification scheduling.
 - [ ] Attach the candidate evidence and resolve or explicitly accept each remaining P1 item. Publish only after owner authorization.

@@ -82,3 +82,19 @@ Raw samples are in [optimized startup](measurements/android-startup-optimized-20
 The request deadline, redirects and response reads can be tested using local fixtures. Provider-side quota consumption, acknowledgment of canceled inference, account model availability and the evaluation corpus require a dedicated Groq test key. The current public catalog lists the configured model. [Groq model documentation](https://console.groq.com/docs/model/openai/gpt-oss-120b)
 
 Physical-device checks remain necessary for hardware backing, alternate audio engines, secure lock-screen and widget visibility, battery and Doze, real speech accuracy and large-library memory pressure. Device-specific font, TalkBack and Switch Access results are separate from parity and contrast checks.
+
+## Independent vocabulary senses and physical-device upgrade
+
+All seven [candidate CI jobs](https://github.com/shareef01/deutschflow/actions/runs/46983848385) passed at `eb5e46ef32f3a3058deca86456e87eb0eb54426d`. The [first CI run](https://github.com/shareef01/deutschflow/actions/runs/46781576412) passed six jobs and reported two API 31 test failures. The historical NOCASE test now checks the schema where that constraint was active. The encrypted backup regression now seeds complete study schedules.
+
+- **Android**. All 310 JVM tests passed. The [candidate API 31 run](https://github.com/shareef01/deutschflow/actions/runs/46983848385) passed all 151 instrumentation tests. API 35 and 36 platform smoke tests also passed.
+- **PWA**. Candidate CI passed lint, TypeScript, unit tests, production build, and the Chromium, WebKit and Firefox jobs. A local run passed 609 tests across 41 suites. An additional local interoperability test used an archive produced by the phone.
+- **Signed build**. `assembleRelease`, `bundleRelease` and `assembleBenchmark` succeeded with minification and resource shrinking. Android `apksigner` verified the APK and `jarsigner` verified the AAB signature. Both release artifacts use the same signing certificate, which matches the production APK installed on the test phone.
+- **Physical Pixel 7, API 37**. Used the isolated, debug-signed, minified benchmark package with synthetic data. Saved and reviewed `Bank` (bench) on Room v21. Replaced the APK in place with the Room v22 candidate. Exported before and after the install and verified equality of the existing vocabulary row and review event, including their UUIDs, schedule, and numeric link.
+- **Android → PWA → Android**. Imported the phone’s v3 export into the PWA, added and reviewed a second `Bank` meaning, exported v4, and restored it on the phone. Exporting again showed both card UUIDs, independent schedules, and the two correctly linked reviews. On the phone, manual Add created a third sense, Edit changed its spelling to `Sandbank`, and Delete → Undo restored the reviewed financial sense. A final export verified that both earlier review events and their card links were identical to the pre-edit export.
+- **Device limits**. The app successfully bound to the phone’s TTS engine after an explicit playback action. Audible quality, microphone recognition, TalkBack and lock-screen notification behavior remain unverified. The production package on the phone was left in place. The candidate still uses versionCode 10100, so a Play-distributed upgrade needs a new version code.
+
+| Signed artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Release APK | 4,415,139 | `f6bd64a658cdd68de91628626e515be3e788bdb04c0d52bade022d2dbe816a4b` |
+| Release AAB | 6,080,712 | `88f9cdd650569b473829175e1397ba9e9bb8dc759cffbbcad943dae4be55927c` |
