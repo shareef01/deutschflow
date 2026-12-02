@@ -98,3 +98,9 @@ All seven [candidate CI jobs](https://github.com/shareef01/deutschflow/actions/r
 | --- | ---: | --- |
 | Release APK | 4,415,139 | `f6bd64a658cdd68de91628626e515be3e788bdb04c0d52bade022d2dbe816a4b` |
 | Release AAB | 6,080,712 | `88f9cdd650569b473829175e1397ba9e9bb8dc759cffbbcad943dae4be55927c` |
+
+## GitHub release v1.2.0
+
+[DeutschFlow v1.2.0](https://github.com/shareef01/deutschflow/releases/tag/v1.2.0) points to `b11262b9d92ae1efbefa990b11ef0f525278a58b`. [All seven CI jobs](https://github.com/shareef01/deutschflow/actions/runs/46987755525) passed for that commit.
+
+Verified the published v1.1.0 APK against its checksum and installed it in an isolated API 37 emulator. Imported a synthetic reviewed card and exported its v3 archive. Installed the release-signed v1.2.0 APK in place, kept the original install timestamp and exported v4. The card UUID, schedule, complete review event and review link matched. The v4 archive also included the expected last-study time from the review event. The GitHub APK SHA-256 is `679861f9cde9894f35a3430d657ffc5d969650bf929cbeacc1e823a2ee78e565`.
