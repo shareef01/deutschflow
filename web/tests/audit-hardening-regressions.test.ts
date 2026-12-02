@@ -4,6 +4,7 @@ import { DeutschFlowDB, foldGermanKey, VocabularyEntry } from "@/lib/db/schema";
 import {
   importLibrary,
   exportEncryptedLibrary,
+  exportLibrary,
   validateBackup,
   ImportError,
   ITERATIONS,
@@ -39,6 +40,61 @@ describe("Audit Hardening & Data Integrity Regressions", () => {
   });
 
   describe("1. Backup Import Recency Conflicts", () => {
+    it("keeps the original card identity and review history when a spelling changes", async () => {
+      const now = Date.now();
+      const remoteId = crypto.randomUUID();
+      const original: Omit<VocabularyEntry, "id"> = {
+        germanText: "Fahrad",
+        germanTextKey: foldGermanKey("Fahrad"),
+        englishTranslation: "bicycle",
+        timestamp: now - 1,
+        exampleSentence: "",
+        article: "das",
+        plural: "Fahrräder",
+        conjugation: "",
+        synonyms: "",
+        antonyms: "",
+        nextReview: 0,
+        interval: 0,
+        easeFactor: 2.5,
+        reviewCount: 0,
+        remoteId,
+        lastModifiedAt: now - 1,
+      };
+      const id = (await db.vocabulary.add(original)) as number;
+      const before = await exportLibrary(db);
+      const backup = {
+        ...before,
+        vocabulary: [{
+          ...original,
+          id: 99,
+          germanText: "Fahrrad",
+          germanTextKey: foldGermanKey("Fahrrad"),
+          lastModifiedAt: now,
+        }],
+        reviewEvents: [{
+          vocabularyId: 99,
+          rating: "GOOD",
+          scheduledDays: 1,
+          actualDays: 1,
+          reviewedAtTimestamp: now,
+          isExtraPractice: false,
+          remoteId: crypto.randomUUID(),
+        }],
+      };
+
+      await importLibrary(db, backup);
+      await importLibrary(db, backup);
+      await importLibrary(db, before);
+
+      expect(await db.vocabulary.count()).toBe(1);
+      expect(await db.vocabulary.get(id)).toMatchObject({ germanText: "Fahrrad", remoteId });
+      expect(await db.reviewEvents.toArray()).toMatchObject([{ vocabularyId: id }]);
+      const restored = await exportLibrary(db);
+      expect(restored.vocabulary).toHaveLength(1);
+      expect(() => validateBackup(restored)).not.toThrow();
+    });
+
     it("preserves incoming newer lapse when existing card has older mastered schedule", async () => {
       const now = Date.now();
       const fiveDaysAgo = now - 5 * 86_400_000;
@@ -123,7 +179,7 @@ describe("Audit Hardening & Data Integrity Regressions", () => {
   });
 
   describe("2. Vocabulary Collision Merges in saveVocabulary", () => {
-    it("preserves departing card's actual review event timestamp and lapse when deciding surviving schedule", async () => {
+    it("preserves both schedules and event timestamps when the spelling becomes shared", async () => {
       const now = Date.now();
       const tenDaysAgo = now - 10 * 86_400_000;
       const yesterday = now - 1 * 86_400_000;
@@ -202,17 +258,10 @@ describe("Audit Hardening & Data Integrity Regressions", () => {
         lastModifiedAt: yesterday,
       });
 
-      const surviving = await db.vocabulary.where("germanTextKey").equals(foldGermanKey("gehen")).first();
-      expect(surviving).toBeDefined();
-      // Because Card B was reviewed yesterday, its lapse schedule MUST survive over Card A from 10 days ago
-      expect(surviving!.interval).toBe(0);
-      expect(surviving!.nextReview).toBe(0);
-      expect(surviving!.reviewCount).toBe(0);
-      expect(surviving!.lastStudiedAt).toBe(yesterday);
-
-      // And review events must both be linked to the surviving card
-      const events = await db.reviewEvents.where("vocabularyId").equals(surviving!.id!).toArray();
-      expect(events).toHaveLength(2);
+      expect(await db.vocabulary.where("germanTextKey").equals(foldGermanKey("gehen")).count()).toBe(2);
+      expect(await db.vocabulary.get(idA)).toMatchObject({ interval: 15, reviewCount: 4, lastStudiedAt: tenDaysAgo });
+      expect(await db.vocabulary.get(idB)).toMatchObject({ interval: 0, nextReview: 0, reviewCount: 0, lastStudiedAt: yesterday });
+      expect((await db.reviewEvents.toArray()).map((event) => event.vocabularyId)).toEqual([idA, idB]);
     });
   });
 
@@ -562,7 +611,7 @@ describe("Audit Hardening & Data Integrity Regressions", () => {
         interval: 0,
         easeFactor: 2.5,
         reviewCount: 0,
-        remoteId: "water-1",
+        remoteId: "a1111111-0000-4000-8000-000000000001",
         lastModifiedAt: 1000,
       });
 

@@ -9,6 +9,7 @@ import com.aus.deutschflow.service.DailyWord
 import com.aus.deutschflow.data.local.entities.ARCHIVED_VOCABULARY_KEY
 import com.aus.deutschflow.data.local.entities.ReviewEventEntity
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
+import com.aus.deutschflow.data.local.entities.germanKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -92,8 +93,8 @@ class VocabularyDaoTest {
 
     @Test
     fun savingTheSameWordAgainEnrichesItRatherThanCopyingIt() = runBlocking {
-        dao.save(VocabularyEntity(germanText = "Hund", englishTranslation = "dog"))
-        // The same word, interrogated: same meaning, but now with its grammar.
+        dao.save(VocabularyEntity(germanText = "Hund", englishTranslation = "dog", article = "der"))
+        // A second lookup provides the example and plural.
         dao.save(
             VocabularyEntity(
                 germanText = "Hund",
@@ -112,14 +113,13 @@ class VocabularyDaoTest {
     }
 
     @Test
-    fun caseAloneDoesNotMakeADifferentWord() = runBlocking {
-        dao.save(VocabularyEntity(germanText = "Hund", englishTranslation = "dog"))
-        dao.save(VocabularyEntity(germanText = "hund", englishTranslation = "dog", article = "der"))
+    fun nounAndVerbCanShareTheSameLookupKey() = runBlocking {
+        dao.save(VocabularyEntity(germanText = "Essen", englishTranslation = "food", article = "das"))
+        dao.save(VocabularyEntity(germanText = "essen", englishTranslation = "to eat"))
 
-        val saved = dao.getAllVocabulary().first()
-        assertEquals(1, saved.size)
-        assertEquals("Hund", saved.first().germanText)
-        assertEquals("der", saved.first().article)
+        val saved = dao.findAllByKey(germanKey("Essen"))
+        assertEquals(setOf("food", "to eat"), saved.map { it.englishTranslation }.toSet())
+        assertEquals(2, saved.map { it.remoteId }.toSet().size)
     }
 
     @Test
@@ -144,13 +144,8 @@ class VocabularyDaoTest {
         assertEquals(stored.id, saved.first().id)
     }
 
-    /**
-     * The path that would otherwise be a crash: `germanText` is unique, so renaming an
-     * entry onto a word the library already holds is a constraint violation thrown into
-     * a coroutine with nothing to catch it.
-     */
     @Test
-    fun renamingAWordOntoAnExistingOneFoldsThemTogether() = runBlocking {
+    fun renamingAWordOntoAnExistingSpellingKeepsBothCards() = runBlocking {
         dao.save(
             VocabularyEntity(
                 germanText = "Hund",
@@ -167,16 +162,14 @@ class VocabularyDaoTest {
         )
         val typo = dao.getAllVocabulary().first().first { it.germanText == "Hnud" }
 
-        // The user fixes the spelling, which collides with the entry already there.
         dao.save(typo.copy(germanText = "Hund"))
 
-        val saved = dao.getAllVocabulary().first()
-        assertEquals("the two should be one word", 1, saved.size)
-        assertEquals("Hund", saved.first().germanText)
-        // Both sides' contributions survive the fold.
-        assertEquals("der", saved.first().article)
-        assertEquals("Der Hund schläft.", saved.first().exampleSentence)
-        assertEquals("dog, mistyped", saved.first().englishTranslation)
+        val saved = dao.findAllByKey(germanKey("Hund"))
+        assertEquals(2, saved.size)
+        assertEquals("der", saved.single { it.id != typo.id }.article)
+        val edited = saved.single { it.id == typo.id }
+        assertEquals("Der Hund schläft.", edited.exampleSentence)
+        assertEquals("dog, mistyped", edited.englishTranslation)
     }
 
     // --- queries that replaced whole-library reads ------------------------------
@@ -231,10 +224,6 @@ class VocabularyDaoTest {
     private suspend fun eventIds(): List<Int> =
         database.reviewEventDao().getAllEvents().first().map { it.vocabularyId }
 
-    /**
-     * Renaming a well-studied card onto a fresh twin used to keep the twin's empty
-     * schedule and leave the studied card's history pointing at a deleted id.
-     */
     @Test
     fun renamingAStudiedCardOntoANewOneKeepsItsProgressAndHistory() = runBlocking {
         dao.save(VocabularyEntity(germanText = "Hund", englishTranslation = "dog"))
@@ -255,19 +244,15 @@ class VocabularyDaoTest {
 
         dao.save(studied.copy(germanText = "Hund"))
 
-        val saved = dao.getAllVocabulary().first()
-        assertEquals("the two should be one word", 1, saved.size)
-        val survivor = saved.first()
-        assertEquals("the survivor is the row that owned the name", twin.id, survivor.id)
-        assertEquals("the further-along schedule wins", 6, survivor.reviewCount)
-        assertEquals(40, survivor.interval)
-        assertEquals(2.7f, survivor.easeFactor, 0.0001f)
-        assertEquals(123_456L, survivor.nextReview)
-        assertEquals(
-            "the renamed card's history follows it onto the survivor",
-            listOf(twin.id, twin.id),
-            eventIds()
-        )
+        assertEquals(2, dao.findAllByKey(germanKey("Hund")).size)
+        assertEquals(twin, dao.findById(twin.id))
+        val renamed = requireNotNull(dao.findById(studied.id))
+        assertEquals(studied.remoteId, renamed.remoteId)
+        assertEquals(6, renamed.reviewCount)
+        assertEquals(40, renamed.interval)
+        assertEquals(2.7f, renamed.easeFactor, 0.0001f)
+        assertEquals(123_456L, renamed.nextReview)
+        assertEquals(listOf(studied.id, studied.id), eventIds())
     }
 
     /** The other way round: renaming a new card onto a studied one must not reset it. */
@@ -283,11 +268,14 @@ class VocabularyDaoTest {
         )
         dao.save(VocabularyEntity(germanText = "Hnud", englishTranslation = "dog"))
 
-        dao.save(stored("Hnud").copy(germanText = "Hund"))
+        val studied = stored("Hund")
+        val fresh = stored("Hnud")
+        dao.save(fresh.copy(germanText = "Hund"))
 
-        val survivor = dao.getAllVocabulary().first().single()
-        assertEquals(6, survivor.reviewCount)
-        assertEquals(40, survivor.interval)
+        assertEquals(2, dao.findAllByKey(germanKey("Hund")).size)
+        assertEquals(studied, dao.findById(studied.id))
+        assertEquals(0, dao.findById(fresh.id)?.reviewCount)
+        assertEquals(0, dao.findById(fresh.id)?.interval)
     }
 
     /**
@@ -318,9 +306,9 @@ class VocabularyDaoTest {
         assertEquals(listOf(word.id), eventIds())
     }
 
-    /** Undo after the word was typed in again: one word, the progress, and the history. */
+    /** Undo restores the original card beside a newly typed card. */
     @Test
-    fun undoingOntoAWordSavedAgainFoldsThemAndMovesTheHistory() = runBlocking {
+    fun undoingAfterTheSpellingWasSavedAgainRestoresTheOriginalCard() = runBlocking {
         dao.save(
             VocabularyEntity(
                 germanText = "Übung",
@@ -339,12 +327,14 @@ class VocabularyDaoTest {
 
         dao.restore(word)
 
-        val saved = dao.getAllVocabulary().first()
-        assertEquals("one word, not two", 1, saved.size)
-        assertEquals(retyped.id, saved.first().id)
-        assertEquals("the restored progress is not lost to the fresh entry", 3, saved.first().reviewCount)
-        assertEquals(12, saved.first().interval)
-        assertEquals(listOf(retyped.id), eventIds())
+        val saved = dao.findAllByKey(germanKey("Übung"))
+        assertEquals(2, saved.size)
+        assertEquals(retyped, dao.findById(retyped.id))
+        val restored = requireNotNull(dao.findById(word.id))
+        assertEquals(word.remoteId, restored.remoteId)
+        assertEquals(3, restored.reviewCount)
+        assertEquals(12, restored.interval)
+        assertEquals(listOf(word.id), eventIds())
     }
 
     @Test

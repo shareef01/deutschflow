@@ -253,8 +253,8 @@ fun VocabularyScreen(
     if (isAdding) {
         AddVocabularyDialog(
             onDismiss = { isAdding = false },
-            onSave = { german, english ->
-                viewModel.addVocabulary(german, english)
+            onSave = { german, english, article ->
+                viewModel.addVocabulary(german, english, article)
                 isAdding = false
             }
         )
@@ -620,9 +620,10 @@ private fun EditVocabularyDialog(
         stateKey = item.id,
         initialGerman = item.germanText,
         initialEnglish = item.englishTranslation,
+        initialArticle = item.article.takeUnless { it == NO_ARTICLE }.orEmpty(),
         onDismiss = onDismiss,
-        onSave = { german, english ->
-            onSave(item.copy(germanText = german, englishTranslation = english))
+        onSave = { german, english, article ->
+            onSave(item.copy(germanText = german, englishTranslation = english, article = article))
         }
     )
 }
@@ -630,7 +631,7 @@ private fun EditVocabularyDialog(
 @Composable
 private fun AddVocabularyDialog(
     onDismiss: () -> Unit,
-    onSave: (german: String, english: String) -> Unit
+    onSave: (german: String, english: String, article: String) -> Unit
 ) {
     VocabularyEditorDialog(
         title = stringResource(R.string.library_dialog_add_title),
@@ -638,10 +639,13 @@ private fun AddVocabularyDialog(
         stateKey = ADD_DIALOG_STATE_KEY,
         initialGerman = "",
         initialEnglish = "",
+        initialArticle = "",
         onDismiss = onDismiss,
         onSave = onSave
     )
 }
+
+private val ARTICLES = setOf("der", "die", "das")
 
 private const val ADD_DIALOG_STATE_KEY = "add-vocabulary"
 
@@ -652,8 +656,9 @@ private fun VocabularyEditorDialog(
     stateKey: Any,
     initialGerman: String,
     initialEnglish: String,
+    initialArticle: String,
     onDismiss: () -> Unit,
-    onSave: (german: String, english: String) -> Unit
+    onSave: (german: String, english: String, article: String) -> Unit
 ) {
     var germanText by rememberSaveable(stateKey) { mutableStateOf(initialGerman) }
     var translation by rememberSaveable(stateKey) { mutableStateOf(initialEnglish) }
@@ -661,7 +666,10 @@ private fun VocabularyEditorDialog(
 
     // Saving blank fields used to be allowed, which wrote two empty strings over a
     // real entry and left an unreachable, unreadable row in the library.
-    val isValid = germanText.isNotBlank() && translation.isNotBlank()
+    var article by rememberSaveable(stateKey) { mutableStateOf(initialArticle) }
+    val articleValue = article.trim().lowercase()
+    val articleValid = article == initialArticle || articleValue.isEmpty() || articleValue in ARTICLES
+    val isValid = germanText.isNotBlank() && translation.isNotBlank() && articleValid
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -682,6 +690,20 @@ private fun VocabularyEditorDialog(
                     isError = translation.isBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = article,
+                    onValueChange = { article = it },
+                    label = { Text(stringResource(R.string.library_field_article)) },
+                    singleLine = true,
+                    isError = !articleValid,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (stateKey == ADD_DIALOG_STATE_KEY) {
+                    Text(
+                        stringResource(R.string.library_add_sense_hint),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {
@@ -689,7 +711,7 @@ private fun VocabularyEditorDialog(
                 enabled = isValid,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSave(germanText.trim(), translation.trim())
+                    onSave(germanText.trim(), translation.trim(), articleValue)
                 }
             ) {
                 Text(confirmLabel)

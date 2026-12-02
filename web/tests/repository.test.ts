@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PromiseExtended } from "dexie";
 import { DeutschFlowDB, type VocabularyEntry } from "@/lib/db/schema";
 import {
   findByGermanText,
@@ -29,14 +28,15 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
     expect(found?.germanText).toBe("Hund");
   });
 
-  it("folds a re-save into the surviving row instead of duplicating", async () => {
+  it("enriches a re-save of the same spelling, gloss, and article", async () => {
     await saveVocabulary(db, {
       germanText: "Übung",
       englishTranslation: "exercise",
       exampleSentence: "",
+      article: "die",
     });
 
-    // A later save fills the grammar the first sighting lacked.
+    // A later save fills in the plural.
     await saveVocabulary(db, {
       germanText: "Übung",
       englishTranslation: "exercise",
@@ -54,15 +54,10 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
     expect(row.exampleSentence).toBe("");
   });
 
-  it("treats Übung and Uebung as one word", async () => {
-    // This assertion used to run the other way, pinning Room's NOCASE behaviour as
-    // correct: NOCASE folds ASCII A-Z only, so the two spellings were two rows —
-    // and so were "Übung"/"übung" and "Öl"/"öl". Both platforms now fold the way
-    // German does, which is also the fold lib/scoring.ts has always used to judge
-    // pronunciation. See tests/germanfold.test.ts for the full table.
+  it("keeps literal spelling variants independent under one lookup key", async () => {
     await saveVocabulary(db, { germanText: "Übung", englishTranslation: "exercise" });
     await saveVocabulary(db, { germanText: "Uebung", englishTranslation: "exercise" });
-    expect(await db.vocabulary.count()).toBe(1);
+    expect(await db.vocabulary.where("germanTextKey").equals("uebung").count()).toBe(2);
   });
 
   it("takes the later timestamp so a touched word surfaces at the top", async () => {
@@ -72,7 +67,7 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
       timestamp: 1_000,
     });
     await saveVocabulary(db, {
-      germanText: "hund",
+      germanText: "Hund",
       englishTranslation: "dog",
       timestamp: 2_000,
     });
@@ -80,44 +75,28 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
     expect(row.timestamp).toBe(2_000);
   });
 
-  it("a rename onto an existing name merges instead of throwing", async () => {
-    const first = { germanText: "Hund", englishTranslation: "dog", article: "der" };
-    const second = { germanText: "Katze", englishTranslation: "cat" };
-    await saveVocabulary(db, first);
-    await saveVocabulary(db, second);
-
+  it("edits the selected card when the new spelling already exists", async () => {
+    await saveVocabulary(db, { germanText: "Hund", englishTranslation: "dog", article: "der" });
+    await saveVocabulary(db, { germanText: "Katze", englishTranslation: "cat" });
+    const hund = (await findByGermanText(db, "Hund"))!;
     const katze = (await findByGermanText(db, "Katze"))!;
-    // Rename Katze -> Hund: the two rows fold together, the newcomer goes.
-    await saveVocabulary(db, {
-      id: katze.id,
-      germanText: "Hund",
-      englishTranslation: "cat",
-    });
 
-    expect(await db.vocabulary.count()).toBe(1);
-    const row = (await db.vocabulary.toArray())[0];
-    expect(row.germanText).toBe("Hund");
-    expect(row.englishTranslation).toBe("cat");
-    expect(row.article).toBe("der");
+    await saveVocabulary(db, { ...katze, germanText: "Hund" });
+
+    expect(await db.vocabulary.count()).toBe(2);
+    expect(await db.vocabulary.get(hund.id!)).toEqual(hund);
+    expect(await db.vocabulary.get(katze.id!)).toMatchObject({
+      germanText: "Hund", englishTranslation: "cat", remoteId: katze.remoteId,
+    });
   });
 
-  it("advances lastModifiedAt on save and merge", async () => {
-    const before = Date.now();
-    await saveVocabulary(db, {
-      germanText: "Buch",
-      englishTranslation: "book",
-      lastModifiedAt: 1000,
-    });
+  it("advances lastModifiedAt on a content edit", async () => {
+    await saveVocabulary(db, { germanText: "Buch", englishTranslation: "book" });
     const first = (await findByGermanText(db, "Buch"))!;
-    expect(first.lastModifiedAt).toBeGreaterThanOrEqual(before);
-
-    await saveVocabulary(db, {
-      germanText: "Buch",
-      englishTranslation: "tome",
-      lastModifiedAt: 2000,
-    });
-    const merged = (await findByGermanText(db, "Buch"))!;
-    expect(merged.lastModifiedAt).toBeGreaterThanOrEqual(first.lastModifiedAt);
+    await saveVocabulary(db, { ...first, englishTranslation: "tome", lastModifiedAt: first.lastModifiedAt + 1 });
+    const edited = (await db.vocabulary.get(first.id!))!;
+    expect(edited.lastModifiedAt).toBeGreaterThan(first.lastModifiedAt);
+    expect(edited.englishTranslation).toBe("tome");
   });
 
   it("updateVocabulary advances lastModifiedAt", async () => {
@@ -162,26 +141,16 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
     expect(edited.interval).toBe(9);
   });
 
-  it("keeps the caller's lastStudiedAt when the row being edited has gone", async () => {
-    // The edit sheet writes back an entry it read earlier; another tab (or a
-    // completed erase-then-restore) can remove that row in between. The schedule the
-    // caller passes is kept in that case, so the study timestamp must be kept too.
+  it("rejects a stale edit after the card is deleted", async () => {
     await saveVocabulary(db, { germanText: "Weg", englishTranslation: "way" });
     const row = (await findByGermanText(db, "Weg"))!;
-    const studiedAt = 1_700_000_000_000;
-    await db.vocabulary.update(row.id!, { lastStudiedAt: studiedAt, reviewCount: 2, interval: 6 });
-    const beforeEdit = (await findByGermanText(db, "Weg"))!;
     await db.vocabulary.delete(row.id!);
 
-    await saveVocabulary(db, { ...beforeEdit, englishTranslation: "the way" });
-
-    const recreated = (await findByGermanText(db, "Weg"))!;
-    expect(recreated.englishTranslation).toBe("the way");
-    expect(recreated.lastStudiedAt).toBe(studiedAt);
-    expect(recreated.reviewCount).toBe(2);
+    await expect(saveVocabulary(db, { ...row, englishTranslation: "the way" })).rejects.toThrow("no longer exists");
+    expect(await db.vocabulary.count()).toBe(0);
   });
 
-  it("editing a reviewed card to collide with another card remaps review events to surviving ID", async () => {
+  it("preserves both review histories when a rename gives two cards the same spelling", async () => {
     // Card 1: Katze (id 1), reviewed 5 times
     await saveVocabulary(db, { germanText: "Katze", englishTranslation: "cat" });
     const katze = (await findByGermanText(db, "Katze"))!;
@@ -227,26 +196,16 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
       englishTranslation: "feline & canine",
     });
 
-    // Exactly 1 vocabulary card survives (Hund, id 2)
-    expect(await db.vocabulary.count()).toBe(1);
-    const survivor = (await db.vocabulary.toArray())[0];
-    expect(survivor.id).toBe(hund.id);
-    expect(survivor.germanText).toBe("Hund");
-
-    // Furthest schedule wins: Katze had reviewCount 5 > Hund's 0, so Katze's schedule survives!
-    expect(survivor.reviewCount).toBe(5);
-    expect(survivor.interval).toBe(15);
-    expect(survivor.easeFactor).toBe(2.6);
-
-    // All 7 review events now reference the surviving vocabulary ID! Zero orphans!
-    const allEvents = await db.reviewEvents.toArray();
-    expect(allEvents).toHaveLength(7);
-    for (const event of allEvents) {
-      expect(event.vocabularyId).toBe(survivor.id);
-    }
+    expect(await db.vocabulary.count()).toBe(2);
+    expect(await db.vocabulary.get(hund.id!)).toEqual(hund);
+    expect(await db.vocabulary.get(katze.id!)).toMatchObject({
+      germanText: "Hund", reviewCount: 5, interval: 15, easeFactor: 2.6,
+    });
+    expect(await db.reviewEvents.where("vocabularyId").equals(katze.id!).count()).toBe(5);
+    expect(await db.reviewEvents.where("vocabularyId").equals(hund.id!).count()).toBe(2);
   });
 
-  it("deduplicates review events with identical remoteId during collision merge", async () => {
+  it("leaves existing events in place when a card is renamed", async () => {
     await saveVocabulary(db, { germanText: "Baum", englishTranslation: "tree" });
     const baum = (await findByGermanText(db, "Baum"))!;
     await saveVocabulary(db, { germanText: "Wald", englishTranslation: "forest" });
@@ -279,13 +238,11 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
       englishTranslation: "woods",
     });
 
-    // Deduplication preserves exactly 1 copy of the shared event
     const events = await db.reviewEvents.toArray();
-    expect(events).toHaveLength(1);
-    expect(events[0].vocabularyId).toBe(baum.id);
+    expect(events.map((event) => event.vocabularyId)).toEqual([baum.id, wald.id]);
   });
 
-  it("merging an unreviewed card into an unreviewed card keeps NEW_CARD_SCHEDULE", async () => {
+  it("keeps both new schedules when an unreviewed card is renamed", async () => {
     await saveVocabulary(db, { germanText: "Apfel", englishTranslation: "apple" });
     const apfel = (await findByGermanText(db, "Apfel"))!;
     await saveVocabulary(db, { germanText: "Birne", englishTranslation: "pear" });
@@ -297,14 +254,13 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
       englishTranslation: "fruit",
     });
 
-    const survivor = (await db.vocabulary.toArray())[0];
-    expect(survivor.id).toBe(apfel.id);
-    expect(survivor.reviewCount).toBe(0);
-    expect(survivor.interval).toBe(0);
-    expect(survivor.easeFactor).toBe(2.5);
+    expect(await db.vocabulary.count()).toBe(2);
+    for (const id of [apfel.id!, birne.id!]) {
+      expect(await db.vocabulary.get(id)).toMatchObject({ reviewCount: 0, interval: 0, easeFactor: 2.5 });
+    }
   });
 
-  it("preserves twenty historical review events on collision merge", async () => {
+  it("preserves twenty historical review events on rename", async () => {
     await saveVocabulary(db, { germanText: "Sonne", englishTranslation: "sun" });
     const sonne = (await findByGermanText(db, "Sonne"))!;
     await saveVocabulary(db, { germanText: "Mond", englishTranslation: "moon" });
@@ -330,8 +286,9 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
 
     const events = await db.reviewEvents.toArray();
     expect(events).toHaveLength(20);
+    expect(await db.vocabulary.get(sonne.id!)).toEqual(sonne);
     for (const e of events) {
-      expect(e.vocabularyId).toBe(sonne.id);
+      expect(e.vocabularyId).toBe(mond.id);
     }
   });
 
@@ -347,7 +304,7 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
     expect(masse?.id).not.toBe(masseEszett?.id);
   });
 
-  it("rolls back all changes atomically if an operation fails during merge", async () => {
+  it("rolls back a rename when the write fails", async () => {
     await saveVocabulary(db, { germanText: "Wasser", englishTranslation: "water" });
     const wasser = (await findByGermanText(db, "Wasser"))!;
     await saveVocabulary(db, { germanText: "Feuer", englishTranslation: "fire" });
@@ -363,14 +320,7 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
       remoteId: "feuer-event-1",
     });
 
-    // Mock db.vocabulary.delete to simulate an unexpected storage error midway
-    const originalDelete = db.vocabulary.delete.bind(db.vocabulary);
-    const deleteSpy = vi.spyOn(db.vocabulary, "delete").mockImplementation((key: number) => {
-      if (key === feuer.id) {
-        return Promise.reject(new Error("Disk write failed")) as unknown as PromiseExtended<void>;
-      }
-      return originalDelete(key);
-    });
+    const putSpy = vi.spyOn(db.vocabulary, "put").mockRejectedValueOnce(new Error("Disk write failed"));
 
     await expect(
       saveVocabulary(db, {
@@ -380,7 +330,7 @@ describe("saveVocabulary — VocabularyDao.save() port", () => {
       })
     ).rejects.toThrow("Disk write failed");
 
-    deleteSpy.mockRestore();
+    putSpy.mockRestore();
 
     // Verify atomic rollback: both cards still exist and review event still points to feuer!
     expect(await db.vocabulary.count()).toBe(2);

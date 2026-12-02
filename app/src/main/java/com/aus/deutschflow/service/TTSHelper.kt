@@ -6,7 +6,9 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.MainThread
 import com.aus.deutschflow.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,314 +18,191 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "TTSHelper"
-
 @Singleton
 class TTSHelper @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
 
-    /**
-     * [CONNECTING] is the only state in which silence is correct - the engine is on
-     * its way and the text is worth holding. The two used to be indistinguishable:
-     * a single `isReady` flag meant "not ready yet" and "will never be ready" looked
-     * the same, and the second one made every Speak button silently do nothing for
-     * the life of the process.
-     */
-    private enum class State { CONNECTING, READY, UNAVAILABLE }
-
-    @Volatile
-    private var tts: TextToSpeech? = null
-
-    /**
-     * Starts as UNAVAILABLE, with no engine: the first [speak] builds one, through the
-     * same path that rebuilds an engine that failed or was shut down, and its text is
-     * spoken the moment the engine answers.
-     *
-     * The engine used to be bound in the constructor, and this is a @Singleton injected
-     * into MainActivity and the start screen - so every cold start connected to the
-     * system TTS service and loaded a German voice, whether or not anything was ever
-     * spoken that session.
-     */
-    @Volatile
-    private var state = State.UNAVAILABLE
-
-    private val lock = Any()
-
-    /** Text asked for while the engine was connecting, spoken as soon as it is. */
-    @Volatile
+    // All engine, focus and utterance state belongs to the main looper. Framework
+    // callbacks are posted even when they arrive on main: initialization can fail
+    // synchronously, before the constructor returns the engine.
+    private val main = Handler(Looper.getMainLooper())
+    private var engine: TextToSpeech? = null
+    private var generation = 0L
+    private var ready = false
+    private var initTimeout: Runnable? = null
     private var pendingText: String? = null
+    private var dialectTag = DEFAULT_DIALECT
 
-    private val audioManager =
-        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-
-    /**
-     * Transient focus for one spoken phrase: the app asks for the audio channel,
-     * says its piece, and hands it back. GAIN_TRANSIENT_MAY_DUCK rather than a full
-     * GAIN so a podcast keeps playing quietly underneath a two-word example, and so
-     * the recording screens can still take the microphone when they need it.
-     */
-    private val audioFocusRequest = AudioFocusRequest.Builder(
-        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-    )
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-        )
+    private var nextUtteranceId = 0L
+    private var currentUtteranceId: String? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val speechAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    @Volatile
-    private var hasAudioFocus = false
-
-    /** Focus is released the moment an utterance finishes or fails. */
-    private val progressListener = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {}
-        override fun onDone(utteranceId: String?) = abandonAudioFocus()
-
-        // The single-argument onError is the only abstract hook, and the framework
-        // marks it deprecated in favour of the two-argument form it does not require
-        // a subclass to implement. Either way the focus must be handed back.
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun onError(utteranceId: String?) = abandonAudioFocus()
-    }
-
-    /**
-     * Set when the user asked to hear something and the engine could not oblige.
-     *
-     * Screens that speak render this. A device with no German voice data should not
-     * be greeted with an error on launch, so it is only raised once somebody has
-     * actually pressed a Speak button.
-     */
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    /**
-     * The engine used to be built in a field initializer with `this` as the
-     * listener, and the callback then read that same field. If the engine connected
-     * before the assignment landed, setLanguage() ran on null and the ready flag
-     * stayed false forever.
-     *
-     * The callback closes over a local reference instead.
-     */
-    private fun initialize() {
-        synchronized(lock) {
-            state = State.CONNECTING
-            var engine: TextToSpeech? = null
-            engine = TextToSpeech(context) { status -> onEngineInit(engine, status) }
-            tts = engine
-        }
-    }
-
-    /**
-     * Why the engine could not speak, when it could not.
-     *
-     * These are two different problems with two different remedies, and they were one
-     * message. A device can have no synthesiser selected at all - which is the state a
-     * Pixel was found in, with Google's engine installed but never set as the default -
-     * and telling that user to install a German voice sends them to fix something that
-     * is not broken. The other case is the opposite: engine fine, German absent.
-     */
-    private enum class Failure {
-        /** No engine bound: none installed, or none chosen as the system default. */
-        NO_ENGINE,
-
-        /** An engine answered, but it has no German. */
-        NO_GERMAN
-    }
-
-    private fun onEngineInit(engine: TextToSpeech?, status: Int) {
-        // setLanguage is a round trip to the engine, and it happens before the lock is
-        // taken: holding the lock across it would block a speak() on the main thread
-        // for the length of that call.
-        val failure = when {
-            engine == null || status != TextToSpeech.SUCCESS -> Failure.NO_ENGINE
-            else -> when (engine.setLanguage(Locale.GERMAN)) {
-                TextToSpeech.LANG_MISSING_DATA, TextToSpeech.LANG_NOT_SUPPORTED -> Failure.NO_GERMAN
-                else -> null
-            }
-        }
-
-        // The state and the queued text move together, under the same lock speak()
-        // takes. Apart, a speak() that had just read CONNECTING could store its text an
-        // instant after this stopped looking for it - and the phrase was dropped with
-        // nothing left to speak it, on exactly the first tap after a cold start.
-        val queued = synchronized(lock) {
-            state = if (failure == null) State.READY else State.UNAVAILABLE
-            pendingText.also { pendingText = null }
-        }
-
-        if (failure == null) {
-            _error.value = null
-            applyVoice(engine)
-            engine?.setOnUtteranceProgressListener(progressListener)
-            queued?.let {
-                requestAudioFocus()
-                engine?.speak(it, TextToSpeech.QUEUE_FLUSH, null, utteranceIdFor(it))
-            }
-        } else {
-            Log.w(TAG, "Text-to-speech unavailable: $failure (init status $status)")
-            if (queued != null) {
-                _error.value = context.getString(
-                    when (failure) {
-                        Failure.NO_ENGINE -> R.string.tts_no_engine
-                        Failure.NO_GERMAN -> R.string.tts_no_german
-                    }
-                )
-            }
-        }
-    }
-
-    /**
-     * Clears a failure once the user has left the screen that caused it.
-     *
-     * The error is a @Singleton StateFlow shared by every screen that speaks, so a
-     * failure raised by Study's autoplay was still on screen in the library, where
-     * nothing had been asked to speak at all.
-     */
+    @MainThread
     fun dismissError() {
         _error.value = null
     }
 
-    /** The dialect the voice should match; see [setDialect]. */
-    @Volatile
-    private var dialectTag: String = DEFAULT_DIALECT
-
-    /**
-     * Follows the Settings dialect (de-DE, de-AT, de-CH). Voice selection used to take
-     * the first offline German voice the engine listed, whatever the learner had chosen,
-     * so an Austrian-German learner could be read to in Swiss German
-     * (AUDIT_2026-10-12 F-15). Applied now if the engine is up, else when it connects.
-     */
+    @MainThread
     fun setDialect(tag: String) {
         if (tag == dialectTag) return
         dialectTag = tag
-        val engine = synchronized(lock) { tts.takeIf { state == State.READY } }
-        if (engine != null) applyVoice(engine)
+        if (ready) engine?.let(::applyVoice)
     }
 
-    /**
-     * Picks the voice for [dialectTag] - see [chooseVoice]. With no offline German
-     * voice at all, the engine keeps its own default for the dialect's locale, which
-     * may need the network; Settings says "prefers on-device voices" for that reason.
-     */
-    private fun applyVoice(engine: TextToSpeech?) {
-        if (engine == null) return
-        try {
-            val chosen = chooseVoice(
-                engine.voices.orEmpty(),
-                dialectTag,
-                locale = { it.locale },
-                needsNetwork = { it.isNetworkConnectionRequired }
-            )
-            if (chosen != null) {
-                engine.voice = chosen
-            } else {
-                Log.i(TAG, "no offline German voice installed; using the engine default")
-                engine.setLanguage(Locale.forLanguageTag(dialectTag))
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to select a voice: ${e.message}")
-        }
-    }
-
+    @MainThread
     fun speak(text: String) {
         if (text.isBlank()) return
-
-        // Reading the state and acting on it is one step, under the lock onEngineInit
-        // takes: between them, the engine can finish connecting, and a text queued
-        // after that happened would have had nobody left to speak it.
-        val speakNow = synchronized(lock) {
-            when (state) {
-                State.READY -> true
-
-                // Spoken by onEngineInit the moment the engine answers.
-                State.CONNECTING -> {
-                    pendingText = text
-                    false
-                }
-
-                // Also the very first speak: the engine is not built until something
-                // needs saying (see [state]). Beyond that, voice data can be installed
-                // while the app is running, and the engine is torn down when the last
-                // Activity finishes while this @Singleton lives on. So retry rather
-                // than staying mute - and if the
-                // retry fails too, onEngineInit says so, because this text is a user
-                // asking to hear it.
-                State.UNAVAILABLE -> {
-                    pendingText = text
-                    restart()
-                    false
-                }
+        dismissError()
+        if (text.length > TextToSpeech.getMaxSpeechInputLength()) {
+            _error.value = context.getString(R.string.tts_text_too_long)
+            return
+        }
+        val current = engine
+        when {
+            current == null -> {
+                pendingText = text
+                initialize()
             }
-        }
-
-        // Outside the lock: speak() is called from the main thread, and this is a call
-        // into the engine.
-        if (speakNow) {
-            requestAudioFocus()
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceIdFor(text))
+            ready -> play(current, text)
+            else -> pendingText = text
         }
     }
 
-    private fun restart() {
-        synchronized(lock) {
-            abandonAudioFocus()
-            tts?.shutdown()
-            tts = null
-            initialize()
+    private fun initialize() {
+        val token = ++generation
+        engine = TextToSpeech(context) { status ->
+            main.post { onInitialized(token, status) }
+        }
+        val timeout = Runnable { onInitialized(token, TextToSpeech.ERROR) }
+        initTimeout = timeout
+        main.postDelayed(timeout, INIT_TIMEOUT_MS)
+    }
+
+    private fun onInitialized(token: Long, status: Int) {
+        if (generation != token || ready) return
+        val current = engine ?: return
+        removeInitTimeout()
+        val failure = when {
+            status != TextToSpeech.SUCCESS -> R.string.tts_no_engine
+            current.setLanguage(Locale.GERMAN) < TextToSpeech.LANG_AVAILABLE -> R.string.tts_no_german
+            current.setAudioAttributes(speechAttributes) != TextToSpeech.SUCCESS -> R.string.tts_playback_failed
+            current.setOnUtteranceProgressListener(progressListener) != TextToSpeech.SUCCESS ->
+                R.string.tts_playback_failed
+            else -> null
+        }
+        val text = pendingText
+        pendingText = null
+        if (failure != null) {
+            shutdown()
+            if (text != null) _error.value = context.getString(failure)
+            return
+        }
+        applyVoice(current)
+        ready = true
+        text?.let { play(current, it) }
+    }
+
+    private fun applyVoice(current: TextToSpeech) {
+        val chosen = chooseVoice(
+            current.voices.orEmpty(),
+            dialectTag,
+            locale = { it.locale },
+            needsNetwork = { it.isNetworkConnectionRequired }
+        )
+        if (chosen != null && current.setVoice(chosen) == TextToSpeech.SUCCESS) return
+        // Preserve the configured engine's fallback when offline German is unavailable.
+        if (current.setLanguage(Locale.forLanguageTag(dialectTag)) < TextToSpeech.LANG_AVAILABLE) {
+            current.setLanguage(Locale.GERMAN)
         }
     }
 
-    /**
-     * Stops the current phrase without tearing the engine down.
-     *
-     * The recording screens call this before they open the microphone: a German
-     * phrase still playing would be picked up by the recogniser and scored against
-     * the user's own voice.
-     */
+    private fun play(current: TextToSpeech, text: String) {
+        stop()
+        val id = (++nextUtteranceId).toString()
+        currentUtteranceId = id
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(speechAttributes)
+            .setOnAudioFocusChangeListener({ change ->
+                if (id == currentUtteranceId &&
+                    (change == AudioManager.AUDIOFOCUS_LOSS ||
+                        change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                ) stop()
+            }, main)
+            .build()
+
+        if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            finishUtterance(id, failed = true)
+            return
+        }
+        focusRequest = request
+        if (current.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
+            finishUtterance(id, failed = true)
+        }
+    }
+
+    private val progressListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = Unit
+
+        override fun onDone(utteranceId: String?) {
+            main.post { finishUtterance(utteranceId, failed = false) }
+        }
+
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun onError(utteranceId: String?) {
+            main.post { finishUtterance(utteranceId, failed = true) }
+        }
+
+        override fun onStop(utteranceId: String?, interrupted: Boolean) {
+            main.post { finishUtterance(utteranceId, failed = false) }
+        }
+    }
+
+    private fun finishUtterance(id: String?, failed: Boolean) {
+        if (id == null || id != currentUtteranceId) return
+        releaseFocus()
+        if (failed) _error.value = context.getString(R.string.tts_playback_failed)
+    }
+
+    private fun releaseFocus() {
+        currentUtteranceId = null
+        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        focusRequest = null
+    }
+
+    @MainThread
     fun stop() {
-        synchronized(lock) {
-            pendingText = null
-            abandonAudioFocus()
-            tts?.stop()
-        }
+        pendingText = null
+        releaseFocus()
+        if (ready) engine?.stop()
     }
 
+    @MainThread
     fun shutdown() {
-        synchronized(lock) {
-            // UNAVAILABLE rather than a state of its own: the next speak() should
-            // rebuild the engine, which is exactly what UNAVAILABLE already means.
-            state = State.UNAVAILABLE
-            pendingText = null
-            _error.value = null
-            abandonAudioFocus()
-            tts?.stop()
-            tts?.shutdown()
-            tts = null
-        }
+        stop()
+        generation++
+        removeInitTimeout()
+        ready = false
+        engine?.shutdown()
+        engine = null
+        dismissError()
     }
 
-    /** Best-effort: if another app holds the channel, the phrase still plays. */
-    private fun requestAudioFocus() {
-        if (hasAudioFocus) return
-        hasAudioFocus = audioManager.requestAudioFocus(audioFocusRequest) ==
-            AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    private fun removeInitTimeout() {
+        initTimeout?.let { main.removeCallbacks(it) }
+        initTimeout = null
     }
-
-    private fun abandonAudioFocus() {
-        if (hasAudioFocus) {
-            audioManager.abandonAudioFocusRequest(audioFocusRequest)
-            hasAudioFocus = false
-        }
-    }
-
-    /** A fresh id per phrase so a queued utterance is never mistaken for the last. */
-    private fun utteranceIdFor(text: String): String =
-        "deutschflow-${text.hashCode()}-${System.nanoTime()}"
 
     companion object {
+        private const val INIT_TIMEOUT_MS = 10_000L
         const val DEFAULT_DIALECT = "de-DE"
 
         /**

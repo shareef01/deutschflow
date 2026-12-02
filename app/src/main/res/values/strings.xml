@@ -98,6 +98,8 @@
     <string name="library_dialog_edit_title">Edit Word</string>
     <string name="library_dialog_edit_confirm">Save changes</string>
     <string name="library_field_german">German word or phrase</string>
+    <string name="library_field_article">Article (der, die, das)</string>
+    <string name="library_add_sense_hint">Use the same German spelling to add another meaning. Its reviews stay separate.</string>
     <string name="library_field_translation">English translation</string>
 
     <!-- Word detail -->
@@ -341,7 +343,10 @@
     <string name="settings_cefr_level">CEFR Level</string>
     <string name="settings_cefr_level_desc">Adjust AI conversation and analysis complexity</string>
     <string name="settings_cefr_none">None (Standard)</string>
-    <string name="settings_tts_privacy_desc">Prefers on-device voices to keep speech synthesis private.</string>
+    <string name="tts_playback_failed">Speech could not be played. Try again when audio is available.</string>
+    <string name="tts_text_too_long">This text is too long to read aloud in one go.</string>
+    <string name="speech_result_queue_full">Speech processing is busy. Wait a moment, then try again.</string>
+    <string name="settings_tts_privacy_desc">Prefers on-device voices. If none are available, your speech engine may send text over the network.</string>
     <string name="action_translate">Translate</string>
 
     <!-- Daily word notification -->

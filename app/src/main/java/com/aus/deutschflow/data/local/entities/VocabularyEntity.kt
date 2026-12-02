@@ -8,62 +8,28 @@ import androidx.room.PrimaryKey
 import java.text.Normalizer
 import java.util.UUID
 
-/**
- * Folds a German word to the form its *spellings* share, for database identity.
- *
- * Unicode NFC, trimmed, locale-invariant lowercase, then the transliteration an
- * English keyboard produces: ue for ü, oe for ö, ae for ä.
- *
- * `lowercase()` with no locale is deliberate: it is locale-invariant in Kotlin, and
- * a default-locale one would map I to a dotless ı under a Turkish locale and stop
- * matching.
- *
- * ## ß is deliberately NOT folded to ss
- *
- * This fold used to end `.replace("ß", "ss")`, and that single line silently merged
- * words that are not the same word:
- *
- * - **Maße** (measurements) vs **Masse** (mass, dough) — both `masse`
- * - **Buße** (penance) vs **Busse** (fine) — both `busse`
- *
- * The umlaut replacements cannot do this kind of damage. "Aerger" is not a German
- * word distinct from "Ärger"; it is merely how someone types it on a keyboard with no
- * umlauts, so ä→ae folds two spellings of one word and nothing else. ß→ss is
- * different in kind: German writes both "ss" and "ß" natively and distinguishes
- * them, so the replacement collapses genuinely different vocabulary.
- *
- * Uniqueness is enforced on this column, so the consequence was not cosmetic. Saving
- * "Maße" after "Masse" found the existing row and merged into it via
- * [VocabularyEntity.mergedWith] - one word's translations, grammar and SRS progress
- * fused into another's, and the loser deleted. That is silent data loss.
- *
- * ## Why the conservative direction, and what it costs
- *
- * A fold that keeps ß cannot merge Straße with Strasse, so those become two rows.
- * That is a real cost, and it is the lesser one, because the two mistakes are not
- * symmetric: a false *merge* destroys a vocabulary entry and cannot be undone from
- * inside the app, while a false *split* leaves the user looking at a near-duplicate
- * they can delete. Nothing that consumed the loose fold reads this key: search and
- * scoring filter on the word as written and fold independently, so tightening
- * [germanKey] changed neither. See [germanMatchKey] for the loose rule itself.
- *
- * ## Case-only homographs share an entry, by decision
- *
- * Lowercasing means "Essen" (food) and "essen" (to eat), or "Morgen" and "morgen",
- * are one row: saving the second merges into the first. Separating them would
- * need a case-sensitive or part-of-speech key, and so a migration on both clients
- * and a backup format change; on 2026-10-21 the owner chose to keep merging
- * (AUDIT_2026-10-12 F-08). The harmful part is already handled: a word lookup's
- * "none" article never overwrites a real der/die/das (see [NO_ARTICLE]).
- *
- * Mirrors foldGermanKey in web/src/lib/db/schema.ts.
- */
+/** Locale-independent spelling lookup. Card identity belongs to [VocabularyEntity.remoteId]. */
 fun germanKey(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC)
     .trim()
     .lowercase()
     .replace("ä", "ae")
     .replace("ö", "oe")
     .replace("ü", "ue")
+
+/** Conservative match for repeated content where there is no shared card identity. */
+fun sameVocabularySense(a: VocabularyEntity, b: VocabularyEntity): Boolean =
+    sameVocabularySense(a.germanText, a.englishTranslation, a.article, b.germanText, b.englishTranslation, b.article)
+
+fun sameVocabularySense(
+    german: String, english: String, article: String,
+    otherGerman: String, otherEnglish: String, otherArticle: String
+): Boolean {
+    fun canonical(text: String) = Normalizer.normalize(text.trim(), Normalizer.Form.NFC)
+    fun articleKey(text: String) = text.trim().lowercase().takeUnless { it == NO_ARTICLE }.orEmpty()
+    return canonical(german) == canonical(otherGerman) &&
+        canonical(english) == canonical(otherEnglish) &&
+        articleKey(article) == articleKey(otherArticle)
+}
 
 /**
  * The loose fold, for *matching* rather than for identity.
@@ -109,10 +75,8 @@ const val ARCHIVED_VOCABULARY_KEY = "__archived_deleted__"
     tableName = "vocabulary",
     indices = [
         Index(value = ["timestamp"]),
-        // Uniqueness lives on the folded key, not on the word as written - see
-        // [germanTextKey]. germanText keeps its NOCASE collation because search and
-        // ordering still read it.
-        Index(value = ["germanTextKey"], unique = true),
+        Index(value = ["germanTextKey"]),
+        Index(value = ["remoteId"]),
         // Index for the SRS engine: the study screen only wants cards ready for review.
         Index(value = ["nextReview"])
     ]
@@ -121,24 +85,7 @@ data class VocabularyEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     @ColumnInfo(collate = ColumnInfo.NOCASE)
     val germanText: String,
-    /**
-     * The word folded to the form all its spellings share, and the column uniqueness
-     * is enforced on.
-     *
-     * Uniqueness used to be SQLite's NOCASE collation on [germanText], and NOCASE
-          * folds ASCII A-Z and nothing else - so "Hund" and "hund" were one word while
-          * "Übung" and "übung" were two, as were "Öl"/"öl" and "Ärger"/"ärger". Every
-          * German noun beginning with an umlaut escaped deduplication, which is a poor
-          * showing for an app about German. The fold here is the same one Practice has
-          * always used for scoring ([PracticeViewModel.foldGerman]), so the app finally
-          * answers "are these the same word" one way instead of two - with the one
-          * deliberate exception of ß, which [germanKey] explains: Straße folds to
-          * Strasse for *matching*, but Maße and Masse stay separate words here, because
-          * they are.
-     *
-     * Derived, never entered. [VocabularyDao.save] recomputes it on every write, so
-     * a `copy(germanText = ...)` that forgets to update it cannot store a stale key.
-     */
+    /** Folded lookup key. More than one card can have this spelling. */
     @ColumnInfo(defaultValue = "''")
     val germanTextKey: String = germanKey(germanText),
     val englishTranslation: String,

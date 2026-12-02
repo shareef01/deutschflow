@@ -2,7 +2,7 @@ import type {
   DeutschFlowDB, TranscriptEntry, UserStatsEntry, VocabularyEntry,
   RoleplayMessageEntry,
 } from "./schema";
-import { foldGermanKey } from "./schema";
+import { foldGermanKey, sameVocabularySense } from "./schema";
 import { requestPersistentStorage } from "./backup";
 
 /**
@@ -217,12 +217,12 @@ export function ensurePersistentStorageRequested(): void {
   }
 }
 
-export async function saveVocabulary(db: DeutschFlowDB, input: VocabularyInput): Promise<void> {
+export async function saveVocabulary(db: DeutschFlowDB, input: VocabularyInput, separateSense = false): Promise<void> {
   ensurePersistentStorageRequested();
 
   const now = Date.now();
 
-  await db.transaction("rw", [db.vocabulary, db.reviewEvents], async () => {
+  await db.transaction("rw", db.vocabulary, async () => {
     /**
      * The row this save is editing, if it is an edit at all.
      *
@@ -233,6 +233,9 @@ export async function saveVocabulary(db: DeutschFlowDB, input: VocabularyInput):
      * between this read and the write below.
      */
     const editing = input.id === undefined ? undefined : await db.vocabulary.get(input.id);
+    if (input.id !== undefined && (!editing || (input.remoteId && editing.remoteId !== input.remoteId))) {
+      throw new Error("Vocabulary card no longer exists.");
+    }
 
     const entry: VocabularyEntry = {
       id: input.id,
@@ -255,118 +258,34 @@ export async function saveVocabulary(db: DeutschFlowDB, input: VocabularyInput):
 
       // `||`, not `??`: rows migrated from before the sync columns carry an
       // empty string, which needs a real id just as much as a missing one.
-      remoteId: input.remoteId || editing?.remoteId || crypto.randomUUID(),
+      remoteId: editing?.remoteId || input.remoteId || crypto.randomUUID(),
       lastModifiedAt: Math.max(editing?.lastModifiedAt ?? 0, input.lastModifiedAt ?? 0, now),
 
-      // The row is written back whole below, so a field left out of this literal
-      // is a field the edit deletes. `lastStudiedAt` is set only by recordReview,
-      // never by the edit sheet, so it comes from the row being edited: leaving it
-      // out made renaming a card also erase when it was last studied, which is what
-      // the merge rules in withFurthestScheduleOf() compare. The caller's value is
-      // the fallback for an edit whose row is no longer there - the schedule it
-      // passes survives that case, and its study timestamp should travel with it.
-      lastStudiedAt: editing?.lastStudiedAt ?? input.lastStudiedAt,
+      // Content edits preserve the study time of the current stored row.
+      lastStudiedAt: editing ? editing.lastStudiedAt : input.lastStudiedAt,
     };
 
-    const existing = await db.vocabulary.where("germanTextKey").equals(entry.germanTextKey).first();
-
-    if (!existing) {
-      if (entry.id === undefined) {
-        await db.vocabulary.add(entry);
-      } else {
-        await db.vocabulary.put(entry);
-      }
-      return;
-    }
-
-    // An edit the user typed wins outright — a correction, not a second
-    // sighting. `entry` already carries this row's schedule and remoteId.
-    if (existing.id === entry.id) {
+    if (editing) {
       await db.vocabulary.put(entry);
       return;
     }
-
-    // Another row owns the word. Fold into it and let the newcomer go - which
-    // for a save is a row that never existed, and for a rename is the row being
-    // renamed onto its existing twin.
-    //
-    // A rename takes its learning with it: the survivor keeps whichever of the
-    // two schedules is further along, and the departing row's review history
-    // is moved onto the survivor before the row is deleted. Keeping the
-    // survivor's schedule unconditionally threw away months of progress
-    // whenever the renamed card was the one being studied.
-    if (entry.id !== undefined) {
-      const departingEvents = await db.reviewEvents.where("vocabularyId").equals(entry.id).toArray();
-      const existingEvents = await db.reviewEvents.where("vocabularyId").equals(existing.id!).toArray();
-      const existingRemoteIds = new Set(existingEvents.map((e) => e.remoteId.toLowerCase()));
-
-      for (const event of departingEvents) {
-        if (existingRemoteIds.has(event.remoteId.toLowerCase())) {
-          if (event.id !== undefined) await db.reviewEvents.delete(event.id);
-        } else {
-          if (event.id !== undefined) {
-            await db.reviewEvents.update(event.id, { vocabularyId: existing.id! });
-            existingRemoteIds.add(event.remoteId.toLowerCase());
-          }
-        }
-      }
-
-      await db.vocabulary.delete(entry.id);
-
-      const departingMaxReview = departingEvents.reduce(
-        (max, e) => (!e.isExtraPractice || e.rating === "AGAIN" ? Math.max(max, e.reviewedAtTimestamp || 0) : max),
-        0
-      );
-      const existingMaxReview = existingEvents.reduce(
-        (max, e) => (!e.isExtraPractice || e.rating === "AGAIN" ? Math.max(max, e.reviewedAtTimestamp || 0) : max),
-        0
-      );
-      const otherLastStudiedAt = Math.max(entry.lastStudiedAt || 0, departingMaxReview);
-      const survivorLastStudiedAt = Math.max(existing.lastStudiedAt || 0, existingMaxReview);
-
-      const mergedContent = mergedWith(existing, entry, now);
-      const finalEntry = withFurthestScheduleOf(mergedContent, entry, now, {
-        survivorLastStudiedAt,
-        otherLastStudiedAt,
-      });
-      finalEntry.remoteId = existing.remoteId || entry.remoteId || crypto.randomUUID();
-      finalEntry.lastStudiedAt = finalEntry.lastStudiedAt || Math.max(survivorLastStudiedAt, otherLastStudiedAt) || undefined;
-
-      await db.vocabulary.put(finalEntry);
-      return;
+    const matches = separateSense ? [] : await db.vocabulary.where("germanTextKey")
+      .equals(entry.germanTextKey).filter((card) => sameVocabularySense(card, entry)).limit(2).toArray();
+    if (matches.length === 1) {
+      await db.vocabulary.put(mergedWith(matches[0], entry, now));
+    } else {
+      await db.vocabulary.add(entry);
     }
-
-    const existingEvents = await db.reviewEvents.where("vocabularyId").equals(existing.id!).toArray();
-    const existingMaxReview = existingEvents.reduce(
-      (max, e) => (!e.isExtraPractice || e.rating === "AGAIN" ? Math.max(max, e.reviewedAtTimestamp || 0) : max),
-      0
-    );
-    const survivorLastStudiedAt = Math.max(existing.lastStudiedAt || 0, existingMaxReview);
-    const otherLastStudiedAt = entry.lastStudiedAt || 0;
-
-    const mergedContent = mergedWith(existing, entry, now);
-    const finalEntry = withFurthestScheduleOf(mergedContent, entry, now, {
-      survivorLastStudiedAt,
-      otherLastStudiedAt,
-    });
-    finalEntry.remoteId = existing.remoteId || entry.remoteId || crypto.randomUUID();
-    finalEntry.lastStudiedAt = finalEntry.lastStudiedAt || Math.max(survivorLastStudiedAt, otherLastStudiedAt) || undefined;
-
-    await db.vocabulary.put(finalEntry);
   });
 }
 
-/**
- * Puts a deleted word back, for the library's Undo.
- * Under its original id when that is possible, which keeps its review history attached.
- * If the word was saved again in the meantime, the two are folded together.
- */
+/** Undo restores the original card even if another meaning was added. */
 export async function restoreVocabulary(db: DeutschFlowDB, entry: VocabularyEntry): Promise<void> {
   const now = Date.now();
   const key = foldGermanKey(entry.germanText);
 
   await db.transaction("rw", [db.vocabulary, db.reviewEvents, db.settings], async () => {
-    const occupant = await db.vocabulary.where("germanTextKey").equals(key).first();
+    const occupant = await db.vocabulary.where("remoteId").equals(entry.remoteId).first();
     const historySetting = entry.remoteId
       ? await db.settings.get(`deletion_history:${entry.remoteId.toLowerCase()}`)
       : undefined;
@@ -423,57 +342,8 @@ export async function restoreVocabulary(db: DeutschFlowDB, entry: VocabularyEntr
       if (entry.remoteId) {
         await db.settings.delete(`deletion_history:${entry.remoteId.toLowerCase()}`);
       }
-    } else {
-      const occupantEvents = occupant.id !== undefined ? await db.reviewEvents.where("vocabularyId").equals(occupant.id).toArray() : [];
-      const entryEvents = entry.id !== undefined ? await db.reviewEvents.where("vocabularyId").equals(entry.id).toArray() : [];
-
-      const survivorLastStudiedAt = Math.max(
-        occupant.lastStudiedAt || 0,
-        occupantEvents.reduce(
-          (max, e) => (!e.isExtraPractice || e.rating === "AGAIN" ? Math.max(max, e.reviewedAtTimestamp || 0) : max),
-          0
-        )
-      );
-      const otherLastStudiedAt = Math.max(
-        entry.lastStudiedAt || 0,
-        entryEvents.reduce(
-          (max, e) => (!e.isExtraPractice || e.rating === "AGAIN" ? Math.max(max, e.reviewedAtTimestamp || 0) : max),
-          0
-        )
-      );
-
-      const merged = withFurthestScheduleOf(mergedWith(occupant, entry, now), entry, now, {
-        survivorLastStudiedAt,
-        otherLastStudiedAt,
-      });
-      merged.lastStudiedAt = merged.lastStudiedAt || Math.max(survivorLastStudiedAt, otherLastStudiedAt) || undefined;
-      await db.vocabulary.put(merged);
-
-      if (entry.id !== undefined && occupant.id !== undefined && entry.id !== occupant.id) {
-        const idOccupant = await db.vocabulary.get(entry.id);
-        const isIdReused = idOccupant && idOccupant.remoteId.toLowerCase() !== entry.remoteId.toLowerCase();
-
-        const departingEvents = entryEvents;
-        const existingRemoteIds = new Set(occupantEvents.map((e) => e.remoteId.toLowerCase()));
-        for (const event of departingEvents) {
-          if (isIdReused && (!savedEventRemoteIds || !savedEventRemoteIds.has(event.remoteId.toLowerCase()))) {
-            continue; // Skip review events belonging to the new occupant
-          }
-          if (existingRemoteIds.has(event.remoteId.toLowerCase())) {
-            if (event.id !== undefined) await db.reviewEvents.delete(event.id);
-          } else {
-            if (event.id !== undefined) {
-              await db.reviewEvents.update(event.id, { vocabularyId: occupant.id });
-              existingRemoteIds.add(event.remoteId.toLowerCase());
-            }
-          }
-        }
-      }
-
-      if (entry.remoteId) {
-        await db.settings.delete(`deletion_history:${entry.remoteId.toLowerCase()}`);
-      }
     }
+
   });
 }
 

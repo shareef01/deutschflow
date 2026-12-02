@@ -307,7 +307,7 @@ class TranscriptViewModelTest {
     fun aSaveTheDatabaseRefusesIsReportedNotThrown() = runBlocking {
         // A full disk, delivered where a real one would surface: from the DAO's write.
         val fullDisk = object : VocabularyDao by database.vocabularyDao() {
-            override suspend fun save(entry: VocabularyEntity) {
+            override suspend fun save(entry: VocabularyEntity, separateSense: Boolean) {
                 throw SQLiteFullException("database or disk is full")
             }
         }

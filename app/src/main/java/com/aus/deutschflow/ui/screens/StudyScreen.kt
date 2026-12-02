@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -376,6 +377,10 @@ private fun StudySessionContent(
             label = "cardScale"
         )
 
+        // Compose only the visible side, so the hidden answer has no semantics
+        // and the front's audio control cannot receive input from the back.
+        val showBack by remember { derivedStateOf { rotation > 90f } }
+
         // 3D Flip Flashcard Container
         Box(
             modifier = Modifier
@@ -396,6 +401,7 @@ private fun StudySessionContent(
                     }
                     .glassSurface(shape = MaterialTheme.shapes.extraLarge)
                     .clickable(
+                        role = Role.Button,
                         onClickLabel = stringResource(
                             if (isFlipped) R.string.study_show_german else R.string.study_show_translation
                         )
@@ -404,123 +410,121 @@ private fun StudySessionContent(
                         viewModel.flipCard()
                     }
             ) {
-                // Card Front: German Word & Article
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(Spacing.lg)
-                        .graphicsLayer {
-                            alpha = if (rotation <= 90f) 1f else 0f
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
+                if (!showBack) {
+                    // Card Front: German Word & Article
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(Spacing.lg),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (currentItem.article != "none" && currentItem.article.isNotBlank()) {
-                            ArticleBadge(article = currentItem.article)
-                            Spacer(modifier = Modifier.height(Spacing.sm))
-                        }
-                        Text(
-                            text = currentItem.germanText,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(Spacing.md))
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.speak(currentItem.germanText)
-                            },
-                            modifier = Modifier.size(48.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = stringResource(R.string.action_speak),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
+                            if (currentItem.article != "none" && currentItem.article.isNotBlank()) {
+                                ArticleBadge(article = currentItem.article)
+                                Spacer(modifier = Modifier.height(Spacing.sm))
+                            }
+                            Text(
+                                text = currentItem.germanText,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(Spacing.md))
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.speak(currentItem.germanText)
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = stringResource(R.string.action_speak),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(Spacing.xs))
+                            Text(
+                                text = stringResource(R.string.study_tap_to_flip),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(modifier = Modifier.height(Spacing.xs))
-                        Text(
-                            text = stringResource(R.string.study_tap_to_flip),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
-                }
-
-                // Card Back: English Translation & Context
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(Spacing.lg)
-                        .graphicsLayer {
-                            rotationY = 180f
-                            alpha = if (rotation > 90f) 1f else 0f
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
+                } else {
+                    // Card Back: English Translation & Context
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(Spacing.lg)
+                            .graphicsLayer {
+                                rotationY = 180f
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = stringResource(R.string.library_field_translation).uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(Spacing.xs))
-                        Text(
-                            text = currentItem.englishTranslation,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        if (currentItem.plural.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(Spacing.sm))
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.word_sheet_plural, currentItem.plural),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
-                                )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.library_field_translation).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(Spacing.xs))
+                            Text(
+                                text = currentItem.englishTranslation,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            if (currentItem.plural.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(Spacing.sm))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.word_sheet_plural, currentItem.plural),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+                                    )
+                                }
                             }
-                        }
-                        if (currentItem.exampleSentence.isNotBlank()) {
+                            if (currentItem.exampleSentence.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(Spacing.md))
+                                Surface(
+                                    color = AppTheme.colors.glassFillRaised,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    Text(
+                                        text = "„${currentItem.exampleSentence}“",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(Spacing.md))
-                            Surface(
-                                color = AppTheme.colors.glassFillRaised,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                                modifier = Modifier.fillMaxWidth(0.92f)
-                            ) {
-                                Text(
-                                    text = "„${currentItem.exampleSentence}“",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.study_tap_to_flip),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Spacer(modifier = Modifier.height(Spacing.md))
-                        Text(
-                            text = stringResource(R.string.study_tap_to_flip),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }

@@ -82,7 +82,7 @@ describe("v8 → v9, the eszett-preserving identity key", () => {
         germanTextKey: "masse",
         englishTranslation: "measurements",
         plural: "Maße",
-        remoteId: "rem-masse",
+        remoteId: "a1111111-2222-4333-8444-555555555551",
         lastModifiedAt: 3000,
       }),
       row({ germanText: "Haus", germanTextKey: "haus", englishTranslation: "house" }),
@@ -90,7 +90,7 @@ describe("v8 → v9, the eszett-preserving identity key", () => {
     const db = new DeutschFlowDB(name);
     await db.open();
 
-    const masse = (await db.vocabulary.toArray()).find((r) => r.remoteId === "rem-masse");
+    const masse = (await db.vocabulary.toArray()).find((r) => r.remoteId === "a1111111-2222-4333-8444-555555555551");
     // The key moves to the ß-preserving one; the word and its data do not.
     expect(masse?.germanTextKey).toBe("maße");
     expect(masse?.germanText).toBe("Maße");
@@ -116,7 +116,7 @@ describe("v8 → v9, the eszett-preserving identity key", () => {
         interval: 6,
         reviewCount: 4,
         easeFactor: 2.6,
-        remoteId: "rem-fuss",
+        remoteId: "a1111111-2222-4333-8444-555555555552",
         lastModifiedAt: 7000,
       }),
     ]);
@@ -132,14 +132,13 @@ describe("v8 → v9, the eszett-preserving identity key", () => {
     expect(only.interval).toBe(6);
     expect(only.reviewCount).toBe(4);
     expect(only.easeFactor).toBeCloseTo(2.6);
-    expect(only.remoteId).toBe("rem-fuss");
+    expect(only.remoteId).toBe("a1111111-2222-4333-8444-555555555552");
     expect(only.lastModifiedAt).toBe(7000);
     db.close();
   });
 
   it("still merges words that are genuinely the same", async () => {
-    // The umlaut and case rules are untouched, so the pairs that were already
-    // deduped keep deduping.
+    // An exact sense can still be enriched after the migration.
     const name = await seedV8([
       row({
         germanText: "Übung",
@@ -155,8 +154,9 @@ describe("v8 → v9, the eszett-preserving identity key", () => {
     expect((await db.vocabulary.toArray())[0].germanTextKey).toBe("uebung");
 
     await saveVocabulary(db, {
-      germanText: "übung",
-      englishTranslation: "practice",
+      germanText: "Übung",
+      englishTranslation: "exercise",
+      article: "die",
       timestamp: 2000,
     } as never);
 

@@ -12,7 +12,8 @@ import java.util.UUID
     tableName = "review_events",
     indices = [
         Index(value = ["vocabularyId"]),
-        Index(value = ["reviewedAtTimestamp"])
+        Index(value = ["reviewedAtTimestamp"]),
+        Index(value = ["remoteId"])
     ]
 )
 data class ReviewEventEntity(

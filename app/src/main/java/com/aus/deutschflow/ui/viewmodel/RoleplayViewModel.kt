@@ -260,7 +260,10 @@ class RoleplayViewModel @Inject constructor(
     fun startListening() {
         val started = startOrchestrator.start(
             scope = viewModelScope,
-            onStarted = { dialect -> speechRecognizerHelper.startListening(dialect) },
+            onStarted = { dialect ->
+                ttsHelper.stop()
+                speechRecognizerHelper.startListening(dialect)
+            },
             onError = { _error.value = context.getString(R.string.speech_start_failed) },
             onAccepted = { attempt ->
                 // Accepted new attempt: tag it so recogniser terminal events can only

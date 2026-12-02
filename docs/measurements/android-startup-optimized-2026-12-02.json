@@ -1,0 +1,35 @@
+{
+  "recordedUtc": "2026-12-01T23:50:51.876654+00:00",
+  "model": "sdk_gphone64_x86_64",
+  "sdk": "37",
+  "applicationId": "com.aus.deutschflow.benchmark",
+  "buildLabel": "Android audit optimized candidate",
+  "package": [
+    "versionCode=10100 minSdk=31 targetSdk=37",
+    "versionName=1.1.0"
+  ],
+  "method": "am start -S -W; process-cold, installed build, not Macrobenchmark/TTFD",
+  "samplesMs": [
+    {
+      "TotalTime": 2595,
+      "WaitTime": 2596
+    },
+    {
+      "TotalTime": 2830,
+      "WaitTime": 2985
+    },
+    {
+      "TotalTime": 3498,
+      "WaitTime": 3521
+    },
+    {
+      "TotalTime": 2569,
+      "WaitTime": 2610
+    },
+    {
+      "TotalTime": 2622,
+      "WaitTime": 2737
+    }
+  ],
+  "medianTotalMs": 2622
+}

@@ -1,5 +1,7 @@
 import Dexie, { type Table } from "dexie";
 
+export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * DeutschFlow database — the Dexie mirror of the Room schema. The two version
  * numbers are independent and need not match; neither is a count of the other.
@@ -16,8 +18,7 @@ import Dexie, { type Table } from "dexie";
  * - `timestamp` is indexed on transcripts and vocabulary — every screen orders
  *   by `timestamp DESC`.
  * - `nextReview` is indexed for the SRS due-query.
- * - `germanText` uniqueness lives on `germanTextKey`, a full German fold of the
- *   word — see [foldGermanKey]. Android enforces the same key on the same column.
+ * - `germanTextKey` indexes folded spellings for lookup. Each sense has its own UUID.
  * - `user_stats` is a singleton row with `id = 1`.
  * - `activityLog` is keyed by a local "YYYY-MM-DD" date — see `todayKey`.
  *
@@ -156,6 +157,17 @@ export function foldGermanKey(text: string): string {
     .replaceAll("ü", "ue");
 }
 
+export function sameVocabularySense(
+  a: Pick<VocabularyEntry, "germanText" | "englishTranslation" | "article">,
+  b: Pick<VocabularyEntry, "germanText" | "englishTranslation" | "article">,
+): boolean {
+  const canonical = (text: string) => text.trim().normalize("NFC");
+  const articleKey = (text: string) => text.trim().toLowerCase().replace(/^none$/, "");
+  return canonical(a.germanText) === canonical(b.germanText) &&
+    canonical(a.englishTranslation) === canonical(b.englishTranslation) &&
+    articleKey(a.article) === articleKey(b.article);
+}
+
 /**
  * Whether a word lookup's answer would be saved under a different entry than the
  * word the user tapped - "gehen" for "ging". Compared by the uniqueness key, so a
@@ -192,6 +204,19 @@ export class DeutschFlowDB extends Dexie {
 
   constructor(name: string = "deutschflow") {
     super(name);
+
+    // Spelling is a lookup key. Each meaning keeps its card ID and review history.
+    this.version(12).stores({
+      vocabulary: "++id, timestamp, germanTextKey, nextReview, remoteId",
+    }).upgrade(async (tx) => {
+      const vocabulary = tx.table<VocabularyEntry, number>("vocabulary");
+      const used = new Set<string>();
+      await vocabulary.toCollection().modify((entry) => {
+        const original = entry.remoteId?.trim().toLowerCase();
+        entry.remoteId = original && UUID_REGEX.test(original) && !used.has(original) ? original : crypto.randomUUID();
+        used.add(entry.remoteId);
+      });
+    });
 
     /**
      * Version 11: Compound index `[vocabularyId+reviewedAtTimestamp]` on reviewEvents

@@ -111,7 +111,7 @@ it("measures actualDays since the latest review, including after metadata edits"
   await recordReview(db, card, ReviewQuality.AGAIN, false);
   expect((await db.reviewEvents.toArray())[0].actualDays).toBe(0);
   clock.mockReturnValue(start + 2 * 86_400_000);
-  await saveVocabulary(db, { germanText: "Haus", englishTranslation: "home" });
+  await saveVocabulary(db, { id: card.id, germanText: "Haus", englishTranslation: "home" });
   const current = (await db.vocabulary.toArray())[0];
   await recordReview(db, current, ReviewQuality.GOOD, false);
   expect((await db.reviewEvents.orderBy("id").last())?.actualDays).toBe(2);
@@ -172,17 +172,30 @@ it("round-trips long phrases, analyzed transcripts, review links, and a conversa
   expect(await target.roleplayMessages.toArray()).toEqual([turn]);
 });
 
-it("maps imported events to an existing folded word without replacing its local identity", async () => {
+it("round-trips two senses with separate UUIDs, schedules, and review histories", async () => {
   const source = fresh(), target = fresh();
-  const card = await seed(source, "Haus");
-  await recordReview(source, card, ReviewQuality.GOOD, false);
+  await saveVocabulary(source, { germanText: "Bank", englishTranslation: "bench", article: "die" }, true);
+  await saveVocabulary(source, { germanText: "Bank", englishTranslation: "financial institution", article: "die" }, true);
+  const [bench, finance] = await source.vocabulary.orderBy(":id").toArray();
+  await recordReview(source, bench, ReviewQuality.EASY, false);
+  await recordReview(source, finance, ReviewQuality.AGAIN, false);
   await seed(target, "Hund");
-  await saveVocabulary(target, { germanText: "haus", englishTranslation: "home" });
-  const local = (await target.vocabulary.where("germanTextKey").equals("haus").first())!;
-  await importLibrary(target, await exportLibrary(source));
-  expect(await target.vocabulary.count()).toBe(2);
-  expect((await target.vocabulary.get(local.id!))?.remoteId).toBe(local.remoteId);
-  expect((await target.reviewEvents.toArray())[0].vocabularyId).toBe(local.id);
+
+  const backup = await exportLibrary(source);
+  await importLibrary(target, backup);
+  await importLibrary(target, backup);
+  expect(await target.vocabulary.count()).toBe(3);
+  const localBench = (await target.vocabulary.where("remoteId").equals(bench.remoteId).first())!;
+  const localFinance = (await target.vocabulary.where("remoteId").equals(finance.remoteId).first())!;
+  expect(localBench.englishTranslation).toBe("bench");
+  expect(localFinance.englishTranslation).toBe("financial institution");
+  expect(localBench.interval).toBeGreaterThan(localFinance.interval);
+  const events = await target.reviewEvents.toArray();
+  expect(events).toHaveLength(2);
+  expect(events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ vocabularyId: localBench.id, rating: "EASY" }),
+    expect.objectContaining({ vocabularyId: localFinance.id, rating: "AGAIN" }),
+  ]));
 });
 
 it("keeps orphaned review history unlinked and does not overwrite a local conversation", async () => {

@@ -111,6 +111,9 @@ export const STRINGS = {
     "library.dialogEditConfirm": "Save changes",
     "library.fieldGerman": "German",
     "library.fieldTranslation": "Translation",
+    "library.fieldArticle": "Article",
+    "library.noArticle": "No article",
+    "library.addSenseHint": "Use the same German spelling to add another meaning. Its reviews stay separate.",
     "library.resultCount": "{0} of {1} words",
 
     // Word detail
@@ -472,6 +475,9 @@ export const STRINGS = {
     "library.dialogEditConfirm": "Änderungen speichern",
     "library.fieldGerman": "Deutsch",
     "library.fieldTranslation": "Übersetzung",
+    "library.fieldArticle": "Artikel",
+    "library.noArticle": "Ohne Artikel",
+    "library.addSenseHint": "Verwende dieselbe Schreibweise für eine weitere Bedeutung. Sie wird separat gelernt.",
     "library.resultCount": "{0} von {1} Wörtern",
 
     "detail.emptyTitle": "Wähle ein Wort",

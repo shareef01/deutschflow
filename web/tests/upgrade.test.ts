@@ -120,35 +120,63 @@ describe("upgrade 1 → 4 — the pre-SRS library", () => {
     expect(await db.settings.count()).toBe(0);
   });
 
-  it("keeps the germanTextKey unique constraint working after the trip", async () => {
+  it("allows multiple cards under a folded spelling after upgrading", async () => {
     const name = `df-upgrade-${Date.now()}-${counter}`;
     await openLegacyV1(name);
     const db = new DeutschFlowDB(name);
     await db.open();
 
-    // The &germanTextKey index survived the schema changes: a re-save of the
-    // same word (as the merge flow produces) must still collide, not duplicate.
-    await expect(
-      db.vocabulary.add({
-        germanText: "Hund",
-        germanTextKey: "hund",
-        englishTranslation: "dog",
-        timestamp: 9,
-        exampleSentence: "",
-        article: "",
-        plural: "",
-        conjugation: "",
-        nextReview: 0,
-        interval: 0,
-        easeFactor: 2.5,
-        reviewCount: 0,
-        synonyms: "",
-        antonyms: "",
-        remoteId: "11111111-2222-4333-8444-555555555555",
-        lastModifiedAt: 9,
-      })
-    ).rejects.toThrow();
+    await db.vocabulary.add({
+      germanText: "Hund",
+      germanTextKey: "hund",
+      englishTranslation: "hound",
+      timestamp: 9,
+      exampleSentence: "",
+      article: "",
+      plural: "",
+      conjugation: "",
+      nextReview: 0,
+      interval: 0,
+      easeFactor: 2.5,
+      reviewCount: 0,
+      synonyms: "",
+      antonyms: "",
+      remoteId: "11111111-2222-4333-8444-555555555555",
+      lastModifiedAt: 9,
+    });
+    expect(await db.vocabulary.where("germanTextKey").equals("hund").count()).toBe(2);
   });
+});
+
+it("repairs repeated v11 vocabulary UUIDs without moving schedules or reviews", async () => {
+  const name = `df-upgrade-${Date.now()}-${counter}`;
+  const legacy = new Dexie(name);
+  legacy.version(11).stores({
+    vocabulary: "++id, timestamp, &germanTextKey, nextReview",
+    transcripts: "++id, timestamp",
+    userStats: "id",
+    activityLog: "date",
+    roleplayMessages: "position",
+    settings: "key",
+    reviewEvents: "++id, vocabularyId, reviewedAtTimestamp, remoteId, [vocabularyId+reviewedAtTimestamp]",
+  });
+  const sharedUuid = "a1111111-2222-4333-8444-555555555555";
+  await legacy.table("vocabulary").bulkAdd([
+    { id: 11, germanTextKey: "bank", remoteId: sharedUuid, interval: 3 },
+    { id: 12, germanTextKey: "stuhl", remoteId: sharedUuid.toUpperCase(), interval: 8 },
+  ]);
+  await legacy.table("reviewEvents").add({ vocabularyId: 12, reviewedAtTimestamp: 10 });
+  legacy.close();
+
+  const db = new DeutschFlowDB(name);
+  await db.open();
+  const [first, second] = await db.vocabulary.orderBy(":id").toArray();
+  expect(first).toMatchObject({ id: 11, remoteId: sharedUuid, interval: 3 });
+  expect(second).toMatchObject({ id: 12, interval: 8 });
+  expect(second.remoteId).toMatch(UUID_V4);
+  expect(second.remoteId).not.toBe(sharedUuid);
+  expect(await db.reviewEvents.where("vocabularyId").equals(12).count()).toBe(1);
+  db.close();
 });
 
 describe("upgrade 2 → 4 — an SRS-era library gains the sync fields", () => {

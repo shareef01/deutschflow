@@ -676,6 +676,35 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     }
 }
 
+// Restore checks this UUID once per imported event. Keep the index non-unique
+// so historic rows with equal UUIDs can migrate without losing review history.
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_review_events_remoteId ON review_events (remoteId)")
+    }
+}
+
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX index_vocabulary_germanTextKey")
+        db.execSQL("CREATE INDEX index_vocabulary_germanTextKey ON vocabulary (germanTextKey)")
+        // Retain the UUID of the earliest local row. Later rows get new UUIDs.
+        // Numeric row IDs, review events and schedules all remain in place.
+        db.execSQL("UPDATE vocabulary SET remoteId = lower(trim(remoteId))")
+        db.execSQL(
+            """
+            UPDATE vocabulary SET remoteId = $UUID_V4
+            WHERE length(remoteId) != 36 OR substr(remoteId, 9, 1) != '-'
+                OR substr(remoteId, 14, 1) != '-' OR substr(remoteId, 19, 1) != '-'
+                OR substr(remoteId, 24, 1) != '-' OR length(replace(remoteId, '-', '')) != 32
+                OR replace(remoteId, '-', '') GLOB '*[^0-9a-f]*'
+                OR id NOT IN (SELECT MIN(id) FROM vocabulary GROUP BY remoteId)
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX index_vocabulary_remoteId ON vocabulary (remoteId)")
+    }
+}
+
 /**
  * Every migration the app has ever needed, in order. Declared last: top-level
  * properties initialise in file order, so it has to follow what it references.
@@ -685,15 +714,13 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
  *
  * The list starts at 2 on purpose. Version 1 predates schema export - there is no
  * app/schemas/1.json to migrate from or validate against - and it was never
- * published: versionCode has been 1 since the first release build, and debug builds
- * keep fallbackToDestructiveMigration, so the only databases that ever reached
- * version 1 were developer ones that have since been recreated. A 1 -> 2 migration
- * would therefore be untestable and unreachable, not a missing safety net.
+ * published. Historical debug builds could recreate unsupported databases.
+ * Current builds require a migration and leave an unsupported database intact.
  */
 val MIGRATIONS =
     arrayOf(
         MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
         MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
         MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-        MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
+        MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22
     )

@@ -115,14 +115,15 @@ class VocabularyViewModel @Inject constructor(
      * way to put anything in it at all, and Study, Practice and the widget all read
      * from it. Adding a word is now the one path that never leaves the device.
      */
-    fun addVocabulary(german: String, english: String) {
+    fun addVocabulary(german: String, english: String, article: String = "") {
         val germanText = german.trim()
         val translation = english.trim()
         if (germanText.isBlank() || translation.isBlank()) return
 
         launchGuarded(TAG, onError = { _error.value = R.string.library_save_failed }) {
             vocabularyDao.save(
-                VocabularyEntity(germanText = germanText, englishTranslation = translation)
+                VocabularyEntity(germanText = germanText, englishTranslation = translation, article = article),
+                separateSense = true
             )
             widgetUpdater.refresh()
         }
@@ -156,14 +157,6 @@ class VocabularyViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Applies an edit from the library dialog.
-     *
-     * Through [VocabularyDao.save] rather than a bare update: the word is unique now, so
-     * renaming an entry onto one the library already holds would otherwise throw a
-     * constraint violation into a coroutine and take the app down. The two are folded
-     * together instead, which is what the user asking for that name most likely meant.
-     */
     fun updateVocabulary(vocabulary: VocabularyEntity) {
         launchGuarded(TAG, onError = { _error.value = R.string.library_save_failed }) {
             vocabularyDao.save(vocabulary)

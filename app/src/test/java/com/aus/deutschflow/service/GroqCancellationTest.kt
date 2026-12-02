@@ -131,8 +131,42 @@ class GroqCancellationTest {
         }
     }
 
+    @Test
+    fun redirectsAreReturnedAsErrors() = runBlocking {
+        serveOnce("307 Temporary Redirect", "", "Location: /another-route\r\n")
+        val result = runCatching {
+            withTimeout(PROMPT_MS) {
+                async(Dispatchers.IO) { GroqHelper.postTo(endpoint, "{}", "key", noWording) }.await()
+            }
+        }
+        assertEquals("status 307", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun overallDeadlineCancelsAReadBeforeItsSocketTimeout() = runBlocking {
+        thread(isDaemon = true) {
+            val socket = server.accept()
+            synchronized(accepted) { accepted += socket }
+        }
+        val started = System.nanoTime()
+        val failure = withTimeout(PROMPT_MS) {
+            async(Dispatchers.IO) {
+                runCatching {
+                    GroqHelper.postTo(
+                        endpoint, "{}", "key", noWording,
+                        timeoutMs = STALL_TIMEOUT_MS,
+                        requestDeadlineMs = 500
+                    )
+                }.exceptionOrNull()
+            }.await()
+        }
+        assertTrue(failure is SocketTimeoutException)
+        assertEquals("Groq request deadline exceeded", failure?.message)
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < PROMPT_MS)
+    }
+
     /** Reads one request, answers it, and closes. */
-    private fun serveOnce(status: String, body: String) {
+    private fun serveOnce(status: String, body: String, headers: String = "") {
         thread(isDaemon = true) {
             server.accept().use { socket ->
                 val input = socket.getInputStream().bufferedReader()
@@ -150,7 +184,7 @@ class GroqCancellationTest {
                 socket.getOutputStream().apply {
                     write(
                         ("HTTP/1.1 $status\r\nContent-Type: application/json\r\n" +
-                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
+                            "Content-Length: ${bytes.size}\r\n${headers}Connection: close\r\n\r\n")
                             .toByteArray(Charsets.UTF_8)
                     )
                     write(bytes)

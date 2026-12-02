@@ -161,9 +161,10 @@ export default function VocabularyPage() {
           confirmLabel={t("library.dialogEditConfirm")}
           initialGerman={editingItem.germanText}
           initialEnglish={editingItem.englishTranslation}
+          initialArticle={editingItem.article}
           onDismiss={() => setEditingId(null)}
-          onSave={async (german, english) => {
-            const ok = await updateVocabulary({ ...editingItem, germanText: german, englishTranslation: english });
+          onSave={async (german, english, article) => {
+            const ok = await updateVocabulary({ ...editingItem, germanText: german, englishTranslation: english, article });
             if (ok) setEditingId(null);
             return ok;
           }}
@@ -177,9 +178,10 @@ export default function VocabularyPage() {
           confirmLabel={t("library.dialogAddConfirm")}
           initialGerman=""
           initialEnglish=""
+          hint={t("library.addSenseHint")}
           onDismiss={() => setIsAdding(false)}
-          onSave={async (german, english) => {
-            const ok = await addVocabulary(german, english);
+          onSave={async (german, english, article) => {
+            const ok = await addVocabulary(german, english, article);
             if (ok) setIsAdding(false);
             return ok;
           }}
@@ -669,6 +671,8 @@ function VocabularyEditorDialog({
   confirmLabel,
   initialGerman,
   initialEnglish,
+  initialArticle = "",
+  hint,
   onDismiss,
   onSave,
   t,
@@ -677,12 +681,16 @@ function VocabularyEditorDialog({
   confirmLabel: string;
   initialGerman: string;
   initialEnglish: string;
+  initialArticle?: string;
+  hint?: string;
   onDismiss: () => void;
-  onSave: (german: string, english: string) => Promise<boolean>;
+  onSave: (german: string, english: string, article: string) => Promise<boolean>;
   t: TFunction;
 }) {
   const [germanText, setGermanText] = useState(initialGerman);
   const [translation, setTranslation] = useState(initialEnglish);
+  const [article, setArticle] = useState(initialArticle === "none" ? "" : initialArticle);
+  const articleOptions = [...new Set(["", "der", "die", "das", ...(article ? [article] : [])])];
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -693,7 +701,7 @@ function VocabularyEditorDialog({
     setIsSaving(true);
     setSaveError(null);
     try {
-      const ok = await onSave(germanText.trim(), translation.trim());
+      const ok = await onSave(germanText.trim(), translation.trim(), article);
       if (!ok) {
         setSaveError(t("library.saveFailed"));
       }
@@ -749,6 +757,20 @@ function VocabularyEditorDialog({
         placeholder="the word"
         disabled={isSaving}
       />
+      <label className="mt-3 block text-body-medium text-on-surface">
+        {t("library.fieldArticle")}
+        <select
+          className="glass-input mt-1 block w-full rounded-md p-2 text-on-surface"
+          value={article}
+          onChange={(event) => setArticle(event.target.value)}
+          disabled={isSaving}
+        >
+          {articleOptions.map((option) => (
+            <option key={option} value={option}>{option || t("library.noArticle")}</option>
+          ))}
+        </select>
+      </label>
+      {hint && <p className="mt-2 text-body-small text-on-surface-variant">{hint}</p>}
     </ModalDialog>
   );
 }

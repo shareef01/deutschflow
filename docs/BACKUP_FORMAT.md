@@ -23,7 +23,7 @@ To respect user privacy, operating-system-level automatic cloud backups are expl
 ## 2. Format Specifications
 
 DeutschFlow supports two top-level backup envelopes:
-1. **Plaintext JSON**: `deutschflow-library` (read versions 1–3, write version 3).
+1. **Plaintext JSON**: `deutschflow-library` (read versions 1–4, write version 4).
 2. **Encrypted Authenticated Envelope**: `deutschflow-library-encrypted` (Version 1).
 
 ### 2.1 Plaintext Archive (`deutschflow-library`)
@@ -31,7 +31,7 @@ DeutschFlow supports two top-level backup envelopes:
 ```json
 {
   "format": "deutschflow-library",
-  "version": 3,
+  "version": 4,
   "exportedAt": "2026-10-17T00:00:00.000Z",
   "vocabulary": [ ... ],
   "transcripts": [ ... ],
@@ -125,7 +125,7 @@ Encrypted backups wrap the plaintext JSON representation using standard, authent
 | :--- | :--- | :--- |
 | **Cipher** | `AES-256-GCM` | Authenticated encryption prevents tampering and truncation attacks. |
 | **Key Derivation (KDF)** | `PBKDF2WithHmacSHA256` | Universally supported across Android JCA and WebCrypto. |
-| **KDF Iterations** | `210,000` | Strengthened OWASP work factor for PBKDF2-HMAC-SHA256. Decryption range `50,000` to `1,000,000` preserves full backward compatibility with existing `100,000`-iteration backups. |
+| **KDF Iterations** | `210,000` | Current export work factor. The decryption range of `50,000` to `1,000,000` preserves earlier archives, including exports at `100,000` iterations. See the [security assessment](ANDROID_AUDIT.md#security-ai-and-platform) for the current OWASP comparison. |
 | **Salt Length** | 16 bytes (128 bits) | Cryptographically secure random bytes generated per export. |
 | **IV / Nonce Length** | 12 bytes (96 bits) | Standard GCM nonce length; fresh random nonce generated per export. |
 | **Authentication Tag** | 128 bits (16 bytes) | Standard full-strength GCM tag appended to ciphertext. |
@@ -137,8 +137,8 @@ Encrypted backups wrap the plaintext JSON representation using standard, authent
 When importing a backup into an existing library, records are merged transactionally:
 
 ### 3.1 Vocabulary Merging & Deletion Isolation
-1. **Canonical Key Match**: Look up existing card by `germanTextKey = foldGermanKey(incoming.germanText)`.
-2. **Same Word Edit Collision**: If editing an existing word to collide with another word, all associated `reviewEvents` pointing to the departing key are preserved and merged onto the surviving schedule. The departing card's actual review event recency and study timestamp are factored into `withFurthestScheduleOf` so newer lapses are never erased.
+1. **Card identity**. In v4, a vocabulary UUID identifies one card. Multiple cards can share a folded spelling, including after a rename. A rename updates the matching card's spelling and preserves its local numeric ID and review history.
+2. **Legacy restore**. Clients read v1–3 backups. When a vocabulary UUID is missing or malformed, a single local match with the same German spelling, English translation, and article can be reused. Otherwise a legacy card gets a deterministic UUID on both clients so repeated imports can recognize it. Earlier apps already collapsed some cards into a single row. The original meanings and separate histories cannot be reconstructed from that row.
 3. **Undo Review Event Isolation**: When a deleted card is restored, an explicit deletion history map (`deletion_history:${remoteId}` in `db.settings`) tracks which review events originally belonged to it. If its former numeric primary key has since been assigned to an unrelated card, a new primary key is allocated and only the card's original review events are reassociated, preventing review-event theft.
 4. **Pedagogical SRS Progress Retention (`withFurthestScheduleOf`)**:
    - **Unreviewed vs Studied**: If one card has been studied (`reviewCount > 0` or `interval > 0`) and the other is unreviewed (`reviewCount == 0 && interval == 0`), the studied card schedule is preserved. Content edits on unreviewed cards never erase accumulated study progress.
@@ -147,8 +147,8 @@ When importing a backup into an existing library, records are merged transaction
      * A card that is due or lapsed (`nextReview <= now || interval == 0`) takes precedence over a card scheduled for the future to prevent burying urgent reviews.
      * If both cards are scheduled for the future, the sooner due date (`smaller nextReview`) wins to ensure earlier reinforcement.
      * If both are due or intervals tie, the conservative ease factor (`smaller easeFactor`) and review count are preserved.
-5. **Metadata Merging**: Non-empty fields (example sentences, article, plural, synonyms) from the newer `lastModifiedAt` record are preserved.
-6. **Batch Deduplication Validation**: Backups undergo pre-import rejection if they contain duplicate canonical vocabulary keys (`germanTextKey`), duplicate transcript remote IDs, duplicate transcript content (`${fullText}:${ts}`), or duplicate review event remote IDs. Any duplicate triggers an immediate validation failure and full transactional rollback.
+5. **Metadata merging**. The newer modification timestamp governs updates for a matching UUID. Schedule selection follows study timestamps independently.
+6. **Validation**. V4 requires valid, unique vocabulary UUIDs. V1–3 retain the folded-spelling validation rules of their format. Duplicate transcript IDs, duplicate transcript content and duplicate review-event UUIDs are also rejected.
 
 ### 3.2 Review Event Integrity & Elimination of Fake ID 0
 - Review event records retain their stable `remoteId`. Duplicate imports do not insert redundant events.
@@ -159,7 +159,7 @@ When importing a backup into an existing library, records are merged transaction
 
 ### 3.3 Activity Log & Streak Calculation
 - Daily merges union identified awards by UUID, reject conflicting amounts for the same award, and add the larger of the two legacy daily subtotals. This makes shared and repeated imports idempotent while preserving independent awards from v3 clients. Earlier backups only carry daily aggregates, so overlapping legacy activity cannot be reconstructed. Lifetime XP retains the largest recorded lifetime total and is at least the merged logged XP within the supported range.
-- Restore v3 files with updated clients. Older clients intentionally reject the new format so they do not drop award identity during a round trip.
+- Restore v4 files with updated clients. Older clients reject v4 files before writing data.
 - Streaks are re-calculated deterministically from contiguous active calendar dates (`xpGained > 0`).
 
 ---
@@ -171,14 +171,14 @@ To protect memory and prevent DoS / zip-bomb vectors while accommodating large l
 - **Encrypted Base64 envelope**: Maximum `70 MiB` (`73,400,320` bytes).
 - **Documented Capacity Improvement**: The increase from 10 MiB to 50 MiB represents a 5x capacity improvement enabled by memory-efficient batching and array-based chunking. It mitigates previous truncation risks for typical personal libraries while preserving a safety ceiling against memory exhaustion in resource-constrained environments (e.g. mobile browsers and low-memory Android devices).
 - **Maximum Salt Size**: `64` bytes.
-- **Maximum Ciphertext Base64**: `68,000,000` characters.
+- **Maximum Ciphertext Base64**: `69,905,088` characters, derived from 50 MiB of plaintext plus a 16-byte tag.
 - **Iterations Range**: `50,000` to `1,000,000` (default: `210,000`).
-- **Bounded Batch Processing**: Both Web (Dexie/IndexedDB) and Android (Room/SQLite) process large imports and exports in bounded chunks of 500 items to avoid V8 heap exhaustion and SQLite cursor window limits.
+- **Memory behavior**: Web batches some storage writes. Android bounds input bytes and JSON nesting, then builds an in-memory JSON tree and applies changes in one Room transaction. The advertised file limit is an input ceiling. Practical capacity depends on the device heap and the archive contents.
 
 ---
 
 ## 5. Compatibility & Versioning Guarantees
 
-- **Backward Compatibility**: Current implementations fully accept `version: 1` archives (upgrading them with default values for new tables), `version: 2` archives, and `version: 3` archives.
-- **Forward Compatibility**: Backups with `version > 3` (or encrypted `version > 1`) are rejected with explicit, user-friendly `unsupported_version` messages without modifying local storage.
+- **Backward Compatibility**: Current clients read archive versions 1 through 4.
+- **Forward Compatibility**: Backups with `version > 4` (or encrypted `version > 1`) are rejected with explicit, user-friendly `unsupported_version` messages without modifying local storage.
 - **Cross-Platform Interoperability**: Plaintext and encrypted backups adhere to the shared contract fixtures. Both platforms can export and restore each other's data collections, including German special characters, nullable review event references, and study event timestamps.

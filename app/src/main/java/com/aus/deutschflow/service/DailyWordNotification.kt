@@ -22,8 +22,6 @@ class DailyWordNotification @Inject constructor(
     private val dailyWord: DailyWord
 ) {
 
-    private val CHANNEL_ID = "daily_word_channel"
-
     init {
         createNotificationChannel()
     }
@@ -63,6 +61,13 @@ class DailyWordNotification @Inject constructor(
             .setContentTitle(context.getString(R.string.notification_title, vocab.germanText))
             .setContentText(context.getString(R.string.notification_text, vocab.englishTranslation))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.notification_channel_name))
+                    .build()
+            )
             // Without a content intent the notification does nothing when tapped,
             // and setAutoCancel has nothing to cancel on.
             .setContentIntent(openWordIntent(vocab.id))
@@ -106,6 +111,7 @@ class DailyWordNotification @Inject constructor(
             ) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
+        const val CHANNEL_ID = "daily_word_channel"
         const val NOTIFICATION_ID = 1
     }
 }

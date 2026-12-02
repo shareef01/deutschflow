@@ -166,6 +166,29 @@ class SpeechResultDeliveryTest {
     }
 
     @Test
+    fun `a completion before subscription is retained`() = runTest {
+        val bus = newBus()
+        assertTrue(bus.publish("eins"))
+        val received = mutableListOf<String>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            bus.results.collect { received.add(it) }
+        }
+        advanceUntilIdle()
+        assertEquals(listOf("eins"), received)
+        collector.cancelAndJoin()
+        bus.close()
+    }
+
+    @Test
+    fun `a stalled consumer has a finite backlog`() = runTest {
+        val bus = newBus()
+        val successCount = (1..100).count { bus.publish("satz-$it") }
+        // One result awaits the first subscriber, with 32 waiting behind it.
+        assertEquals(33, successCount)
+        bus.close()
+    }
+
+    @Test
     fun `close cancels parked deliveries so a destroyed session leaks nothing`() = runTest {
         val bus = newBus()
         val received = mutableListOf<String>()

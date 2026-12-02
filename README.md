@@ -88,8 +88,8 @@ flowchart TB
 ```
 
 ```text
-app/                Android client (Kotlin, Compose, Room schema v20, minSdk 31)
-web/                Web PWA (Next.js 16, React 19, Tailwind CSS 4, Dexie schema v10)
+app/                Android client (Kotlin, Compose, Room schema v22, minSdk 31)
+web/                Web PWA (Next.js 16, React 19, Tailwind CSS 4, Dexie schema v12)
   tests/            Vitest unit and contract tests; Playwright e2e, axe and visual suites
   tests/portfolio/  On-demand screenshot capture with synthetic data
 docs/               Case study, design system, security model, backup format, audits
@@ -130,7 +130,7 @@ The threat model and deployment checklist are in [`docs/SECURITY.md`](docs/SECUR
 
 ## Getting started
 
-For web development, use Node.js 22.13+ on the 22.x line or Node.js 24+. For Android development, use JDK 21 and Android Studio with SDK Platform 37. Translation, AI-generated word details and roleplay require a [Groq API key](https://console.groq.com/).
+For web development, use Node.js 22.13+ on the 22.x line or Node.js 24+. For Android development, use JDK 21 and Android Studio with SDK Platform 37.1. Translation, AI-generated word details and roleplay require a [Groq API key](https://console.groq.com/).
 
 ### Web
 

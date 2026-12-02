@@ -97,8 +97,8 @@ Permissions-Policy: microphone=(self), camera=(), geolocation=()
 ## 4. API Credential Protection at Rest
 
 ### 4.1 Android Keystore
-- Groq API keys on Android are encrypted using the hardware-backed Android Keystore (`KeyGenParameterSpec` with `AES/GCM/NoPadding`).
-- Encryption keys never leave the secure hardware element.
+- Android encrypts Groq API credentials using an Android Keystore key with `AES/GCM/NoPadding`. Hardware backing depends on the device and key configuration. This app neither requests StrongBox nor checks `KeyInfo.getSecurityLevel()`.
+- Credentials are available in app memory for authenticated requests. Keystore protection does not protect a credential from a compromised app process. A failed migration can leave a legacy plaintext credential in DataStore for retry. Settings surfaces the failure and supports clearing or replacing the key. [Android Keystore documentation](https://developer.android.com/privacy-and-security/keystore)
 
 ### 4.2 Web Crypto Key Vault
 - In the Web PWA, the API key is encrypted using WebCrypto `AES-GCM-256` before writing to IndexedDB (`settings` store).
