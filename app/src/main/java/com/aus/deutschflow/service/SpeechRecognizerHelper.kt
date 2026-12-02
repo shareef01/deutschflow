@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
@@ -200,35 +201,9 @@ private class HandlerExecutor(private val handler: Handler) : Executor {
 }
 
 /**
- * Delivers completed utterances to collectors with exactly-once, in-order semantics.
- *
- * [publish] is called from a [RecognitionListener] on the main thread, so it must
- * never block - and it must never silently drop the user's words, which is what
- * the old `tryEmit`-and-forget path did when the flow's single buffer slot was
- * taken by an utterance the collector was still chewing on (e.g. translating it
- * over the network).
- *
- * Every utterance therefore goes through one FIFO [Channel] drained by a single
- * supervised coroutine that feeds the flow. Ordering and exactly-once come from
- * there being exactly one consumer emitting in take order - an earlier design
- * parked each overflowed utterance in its own coroutine, and two parked
- * coroutines raced for the next buffer slot, delivering out of order. The
- * channel is unlimited, so `trySend` always succeeds and the caller returns
- * immediately; growth stays bounded in practice because the recognizer produces
- * utterances at speaking pace while a collector is stalled.
- *
- * [onOverflow] fires when the drainer has fallen behind - items are queuing up,
- * the exact window in which the old path lost words. Nothing is dropped any
- * more, but contention stays loud rather than silent.
- *
- * The scope uses a [SupervisorJob] so one failed delivery cannot take down the
- * ones behind it, and is cancelled from [close] when the owning helper is
- * destroyed, so a ViewModel being cleared never leaves a parked utterance
- * holding a reference to it.
- *
- * Pure kotlinx-coroutines with no Android types and an injectable dispatcher, so
- * the contention behaviour is testable on the JVM - same seam pattern as
- * [SpeechCapabilityDecider].
+ * Hands completed utterances to the owning ViewModel in FIFO order without
+ * blocking Android's recognition callbacks. Waits for the initial subscriber
+ * and caps the backlog so a stalled consumer cannot grow memory indefinitely.
  */
 @VisibleForTesting
 internal class UtteranceDeliveryBus(
@@ -238,52 +213,34 @@ internal class UtteranceDeliveryBus(
     private val _results = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val results: SharedFlow<String> = _results.asSharedFlow()
 
-    /**
-     * How many collectors are subscribed to [results].
-     *
-     * The flow has no replay, so an utterance published before anyone collects is
-     * dropped. A test that knows when the collector is in place can publish once,
-     * rather than republishing until one lands - which left surplus copies queued to
-     * arrive after the test had moved on.
-     */
     @VisibleForTesting
     internal val subscriberCount: StateFlow<Int> get() = _results.subscriptionCount
 
-    /** Accepted but not yet taken by the drainer; the contention signal for [onOverflow]. */
     private val queued = AtomicInteger(0)
-    private val queue = Channel<String>(Channel.UNLIMITED)
-
-    /** Supervisor so one stuck or failing delivery never cancels its successors. */
+    private val queue = Channel<String>(capacity = 32)
     private val deliveryScope = CoroutineScope(SupervisorJob() + dispatcher)
 
     init {
         deliveryScope.launch {
             for (text in queue) {
                 queued.decrementAndGet()
+                subscriberCount.first { it > 0 }
                 _results.emit(text)
             }
         }
     }
 
-    /**
-     * Offers one completed utterance. Never blocks the caller; never silently
-     * drops the utterance.
-     */
-    fun publish(text: String) {
-        // Loud, not silent: a non-empty queue means the collector is behind, the
-        // exact situation the old tryEmit path handled by losing the utterance.
-        if (queued.get() > 0) onOverflow(text)
-        queued.incrementAndGet()
-        queue.trySend(text)
+    /** Returns false when all waiting slots are occupied or the owner has closed. */
+    fun publish(text: String): Boolean {
+        if (queued.getAndIncrement() > 0) onOverflow(text)
+        if (queue.trySend(text).isSuccess) return true
+        queued.decrementAndGet()
+        return false
     }
 
-    /**
-     * Cancels every parked delivery. Called when the owning helper is destroyed;
-     * an utterance that could not be delivered by then belongs to a session that
-     * no longer exists, and keeping it parked would only pin the dead ViewModel.
-     */
     fun close() {
         deliveryScope.cancel()
+        queue.cancel()
     }
 }
 
@@ -600,7 +557,9 @@ class SpeechRecognizerHelper @Inject constructor(
     @VisibleForTesting
     internal fun buildRecognitionListener(sessionId: Long): RecognitionListener = object : RecognitionListener {
 
-        private fun isStale(): Boolean = sessionGeneration != sessionId
+        private var terminal = false
+
+        private fun isStale(): Boolean = terminal || sessionGeneration != sessionId
 
         override fun onReadyForSpeech(params: Bundle?) {
             if (isStale()) return
@@ -629,6 +588,7 @@ class SpeechRecognizerHelper @Inject constructor(
 
         override fun onError(error: Int) {
             if (isStale()) return
+            terminal = true
             Log.w(TAG, "Recognition failed with error code $error")
 
             _isListening.value = false
@@ -659,6 +619,7 @@ class SpeechRecognizerHelper @Inject constructor(
 
         override fun onResults(results: Bundle?) {
             if (isStale()) return
+            terminal = true
             deliverUtterance(
                 results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -686,15 +647,16 @@ class SpeechRecognizerHelper @Inject constructor(
      * words when the collector is a beat behind.
      */
     @VisibleForTesting
-    internal fun deliverUtterance(text: String) {
+    internal fun deliverUtterance(text: String): Boolean {
         _isListening.value = false
         _isProcessing.value = false
         _rmsLevel.value = 0f
 
-        if (text.isNotBlank()) {
-            _finalText.value = text
-            deliveryBus.publish(text)
-        }
+        if (text.isBlank()) return false
+        _finalText.value = text
+        if (deliveryBus.publish(text)) return true
+        _errorState.value = context.getString(R.string.speech_result_queue_full)
+        return false
     }
 
     /**
@@ -706,9 +668,9 @@ class SpeechRecognizerHelper @Inject constructor(
      * a typed sentence is handled exactly as a spoken one, and a fix to either path
      * is a fix to both. The caller guards against a recording in progress.
      */
-    fun submitTyped(text: String) {
+    fun submitTyped(text: String): Boolean {
         _partialText.value = ""
-        deliverUtterance(text)
+        return deliverUtterance(text)
     }
 
     /**

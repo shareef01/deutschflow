@@ -2,6 +2,7 @@ package com.aus.deutschflow.service
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -90,6 +91,27 @@ class SpeechRecognizerHelperSessionTest {
             true,
             h.isListening.value
         )
+    }
+
+    @Test
+    fun aSecondTerminalCallbackCannotReplaceTheCompletedRecognition() = runBlocking {
+        val h = helper()
+        try {
+            startSession(h, expectedGeneration = 1L)
+            val listener = h.buildRecognitionListener(1L)
+            fun result(text: String) = Bundle().apply {
+                putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text))
+            }
+
+            listener.onResults(result("Guten Morgen"))
+            listener.onResults(result("Guten Abend"))
+            listener.onReadyForSpeech(null)
+
+            assertEquals("Guten Morgen", h.finalText.value)
+            assertEquals(false, h.isListening.value)
+        } finally {
+            h.destroy()
+        }
     }
 
     @Test

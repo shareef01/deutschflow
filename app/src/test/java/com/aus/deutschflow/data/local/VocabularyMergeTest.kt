@@ -2,6 +2,7 @@ package com.aus.deutschflow.data.local
 
 import com.aus.deutschflow.data.local.dao.MasteryCounts
 import com.aus.deutschflow.data.local.dao.VocabularyDao
+import com.aus.deutschflow.data.local.dao.VocabularyIdentity
 import com.aus.deutschflow.data.local.entities.ARCHIVED_VOCABULARY_KEY
 import com.aus.deutschflow.data.local.entities.ReviewEventEntity
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
@@ -356,12 +357,20 @@ class VocabularyMergeTest {
     }
 
     @Test
-    fun `in-app VocabularyDao save and restore preserve recent AGAIN lapse using review_events timestamps`() = runTest {
+    fun `renaming a lapsed card preserves the mastered card and both histories`() = runTest {
         val rows = mutableMapOf<Int, VocabularyEntity>()
         val events = mutableListOf<ReviewEventEntity>()
         var nextId = 1
 
         val fakeDao = object : VocabularyDao {
+            override suspend fun findAllByKey(key: String) = rows.values.filter { it.germanTextKey == key }
+            override suspend fun findByRemoteId(remoteId: String) = rows.values.firstOrNull { it.remoteId == remoteId }
+            override suspend fun insertSense(vocabulary: VocabularyEntity): Long {
+                insertVocabulary(vocabulary)
+                return rows.values.single { it.remoteId == vocabulary.remoteId }.id.toLong()
+            }
+            override suspend fun getVocabularyIdentities() =
+                rows.values.map { VocabularyIdentity(it.id, it.germanTextKey, it.remoteId, it.germanText, it.englishTranslation, it.article) }
             override fun getAllVocabulary(): Flow<List<VocabularyEntity>> = emptyFlow()
             override suspend fun getAllVocabularyList(): List<VocabularyEntity> = rows.values.toList()
             override fun countVocabulary(): Flow<Int> = emptyFlow()
@@ -478,11 +487,13 @@ class VocabularyMergeTest {
         val card2 = fakeDao.findById(2)!!
         fakeDao.save(card2.copy(germanText = "gehen", englishTranslation = "to go / walk"))
 
-        val merged = fakeDao.findByKey(germanKey("gehen"))!!
-        assertEquals("Recent AGAIN lapse must win over older mastered schedule", 0, merged.interval)
-        assertEquals(0L, merged.nextReview)
-        assertEquals(0, merged.reviewCount)
-        assertEquals(2.3f, merged.easeFactor, 0.0001f)
-        assertTrue("Review events from departing card are reassigned to survivor", events.all { it.vocabularyId == 1 })
+        val renamed = fakeDao.findById(2)!!
+        assertEquals("gehen", renamed.germanText)
+        assertEquals(0, renamed.interval)
+        assertEquals(0L, renamed.nextReview)
+        assertEquals(0, renamed.reviewCount)
+        assertEquals(2.3f, renamed.easeFactor, 0.0001f)
+        assertEquals(20, fakeDao.findById(1)?.interval)
+        assertEquals(listOf(1, 1, 2), events.map { it.vocabularyId })
     }
 }

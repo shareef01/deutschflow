@@ -15,6 +15,7 @@ import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -296,7 +297,9 @@ class BackupManager private constructor(
         }
 
         val rawObj = try {
-            JSONObject(content)
+            parseBackupObject(content)
+        } catch (e: BackupException) {
+            throw e
         } catch (e: Exception) {
             throw BackupException.InvalidFormat("Malformed JSON payload.")
         }
@@ -307,7 +310,9 @@ class BackupManager private constructor(
                 throw BackupException.CapacityExceeded("Decrypted backup exceeds 50 MB limit.")
             }
             try {
-                JSONObject(decryptedPlain)
+                parseBackupObject(decryptedPlain)
+            } catch (e: BackupException) {
+                throw e
             } catch (e: Exception) {
                 throw BackupException.CorruptedData("Decrypted backup is not valid JSON.")
             }
@@ -368,6 +373,11 @@ class BackupManager private constructor(
 
         // 1. Vocabulary
         val vocabArray = backup.getJSONArray("vocabulary")
+        val identities = if (vocabArray.length() > 0) vocabularyDao.getVocabularyIdentities() else emptyList()
+        val legacyBackup = backup.optInt("version") < 4
+        val byKey = if (legacyBackup) identities.groupBy { it.germanTextKey } else emptyMap()
+        val byRemoteId = identities.groupBy { it.remoteId.lowercase(Locale.ROOT) }
+        val matchedIds = mutableSetOf<Int>()
         for (i in 0 until vocabArray.length()) {
             val row = vocabArray.getJSONObject(i)
             val germanText = row.getString("germanText").trim()
@@ -375,7 +385,10 @@ class BackupManager private constructor(
             if (germanText.isBlank() || englishTranslation.isBlank()) continue
 
             val oldBackupId = row.optInt("id", 0)
-            val remoteId = row.optString("remoteId").trim().lowercase(Locale.ROOT).ifBlank { UUID.randomUUID().toString() }
+            val storedId = row.optString("remoteId").trim().lowercase(Locale.ROOT)
+            val article = row.optString("article", "")
+            val remoteId = storedId.takeIf(UUID_REGEX::matches)
+                ?: legacyVocabularyId(germanText, englishTranslation, article)
             val lastModifiedAt = row.optLong("lastModifiedAt", row.optLong("timestamp", now))
 
             val incomingReviewTimestamp = if (oldBackupId > 0) incomingLatestReviewByVocabId[oldBackupId] ?: 0L else 0L
@@ -390,7 +403,7 @@ class BackupManager private constructor(
                 englishTranslation = englishTranslation,
                 timestamp = row.optLong("timestamp", now),
                 exampleSentence = row.optString("exampleSentence", ""),
-                article = row.optString("article", ""),
+                article = article,
                 plural = row.optString("plural", ""),
                 conjugation = row.optString("conjugation", ""),
                 synonyms = row.optString("synonyms", ""),
@@ -404,14 +417,47 @@ class BackupManager private constructor(
                 lastStudiedAt = otherLastStudied
             )
 
-            val existing = vocabularyDao.findByKey(incoming.germanTextKey)
+            val idMatches = byRemoteId[remoteId] ?: byRemoteId[storedId].orEmpty()
+            if (idMatches.size > 1) {
+                throw BackupException.InvalidFormat("Multiple local cards have the same vocabulary identity.")
+            }
+            val idMatch = idMatches.singleOrNull()
+            val match = idMatch ?: if (UUID_REGEX.matches(storedId)) {
+                null
+            } else {
+                byKey[incoming.germanTextKey]?.filter {
+                    sameVocabularySense(
+                        incoming.germanText, incoming.englishTranslation, incoming.article,
+                        it.germanText, it.englishTranslation, it.article
+                    )
+                }?.singleOrNull()
+            }
+            if (match != null && !matchedIds.add(match.id)) {
+                throw BackupException.InvalidFormat("Multiple backup cards match the same vocabulary card.")
+            }
+            val existing = match?.let { checkNotNull(vocabularyDao.findById(it.id)) }
             if (existing != null) {
                 val existingEventTimestamp = reviewEventDao.latestReviewTimestamp(existing.id, latestStudyTime) ?: 0L
                 val sanitizedExistingLastStudied = existing.lastStudiedAt.takeIf { it in 1L..latestStudyTime } ?: 0L
                 val thisLastStudied = maxOf(sanitizedExistingLastStudied, existingEventTimestamp)
-                val merged = existing.copy(lastStudiedAt = sanitizedExistingLastStudied)
-                    .mergedWith(incoming, now)
-                    .withFurthestScheduleOf(
+                val renamed = existing.germanTextKey != incoming.germanTextKey
+                val incomingIsNewer = incoming.lastModifiedAt > existing.lastModifiedAt
+                val current = existing.copy(lastStudiedAt = sanitizedExistingLastStudied)
+                val merged = when {
+                    idMatch == null -> current.mergedWith(incoming, now)
+                    incomingIsNewer -> current.mergedWith(incoming, incoming.lastModifiedAt)
+                        .copy(germanText = incoming.germanText, germanTextKey = incoming.germanTextKey)
+                    !renamed -> current.mergedWith(incoming, current.lastModifiedAt).copy(
+                        englishTranslation = current.englishTranslation.ifBlank { incoming.englishTranslation },
+                        exampleSentence = current.exampleSentence.ifBlank { incoming.exampleSentence },
+                        article = current.article.takeUnless { it.isBlank() || it == "none" } ?: incoming.article,
+                        plural = current.plural.ifBlank { incoming.plural },
+                        conjugation = current.conjugation.ifBlank { incoming.conjugation },
+                        synonyms = current.synonyms.ifBlank { incoming.synonyms },
+                        antonyms = current.antonyms.ifBlank { incoming.antonyms }
+                    )
+                    else -> current
+                }.withFurthestScheduleOf(
                         other = incoming,
                         now = now,
                         thisLastStudiedAt = thisLastStudied,
@@ -421,11 +467,8 @@ class BackupManager private constructor(
                 if (oldBackupId > 0) backupIdToPersistedId[oldBackupId] = existing.id
                 vocabularyMerged++
             } else {
-                vocabularyDao.insertVocabulary(incoming)
-                val persisted = vocabularyDao.findByKey(incoming.germanTextKey)
-                if (persisted != null && oldBackupId > 0) {
-                    backupIdToPersistedId[oldBackupId] = persisted.id
-                }
+                val insertedId = vocabularyDao.insertSense(incoming).toInt()
+                if (oldBackupId > 0) backupIdToPersistedId[oldBackupId] = insertedId
                 vocabularyAdded++
             }
         }
@@ -761,6 +804,38 @@ class BackupManager private constructor(
             return String(bytes, 0, size, Charsets.UTF_8)
         }
 
+        /**
+         * Android's JSONTokener descends recursively and accepts comments and
+         * single-quoted strings. Cap nesting before parsing and require standard
+         * quote and comment syntax so those extensions cannot hide delimiters.
+         */
+        internal fun parseBackupObject(content: String): JSONObject {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for (character in content) {
+                if (inString) {
+                    when {
+                        escaped -> escaped = false
+                        character == '\\' -> escaped = true
+                        character == '"' -> inString = false
+                    }
+                } else {
+                    when (character) {
+                        '"' -> inString = true
+                        '{', '[' -> if (++depth > 32) {
+                            throw BackupException.InvalidFormat("Backup exceeds maximum JSON nesting.")
+                        }
+                        '}', ']' -> if (--depth < 0) {
+                            throw BackupException.InvalidFormat("Malformed backup JSON.")
+                        }
+                        '\'', '/', '#' -> throw BackupException.InvalidFormat("Malformed backup JSON.")
+                    }
+                }
+            }
+            return JSONObject(content)
+        }
+
         fun isValidCalendarDate(dateStr: String): Boolean {
             if (!Regex("""^\d{4}-\d{2}-\d{2}$""").matches(dateStr)) return false
             return try {
@@ -769,6 +844,16 @@ class BackupManager private constructor(
             } catch (e: DateTimeParseException) {
                 false
             }
+        }
+
+        private fun legacyVocabularyId(german: String, english: String, article: String): String {
+            val seed = "deutschflow-vocabulary:" + listOf(german, english, article)
+                .joinToString("") { "${it.length}:$it" }
+            val bytes = MessageDigest.getInstance("SHA-256").digest(seed.toByteArray(Charsets.UTF_8))
+            val uuid = ByteBuffer.wrap(bytes)
+            val high = (uuid.long and 0xffffffffffff0fffUL.toLong()) or 0x8000L
+            val low = (uuid.long and 0x3fffffffffffffffL) or Long.MIN_VALUE
+            return UUID(high, low).toString()
         }
 
         fun deterministicTranscriptId(fullText: String, timestamp: Long): String =
@@ -893,11 +978,16 @@ class BackupManager private constructor(
                     throw BackupException.InvalidFormat("Vocabulary text and translation are required.")
                 }
                 val key = germanKey(germanText)
-                if (vocabKeys.contains(key)) {
+                if (key == ARCHIVED_VOCABULARY_KEY) {
+                    throw BackupException.InvalidFormat("Reserved vocabulary spelling.")
+                }
+                if (version < 4 && !vocabKeys.add(key)) {
                     throw BackupException.InvalidFormat("Duplicate vocabulary canonical key in backup.")
                 }
-                vocabKeys.add(key)
                 val remoteId = row.optString("remoteId", "").trim().lowercase(Locale.ROOT)
+                if (version >= 4 && !UUID_REGEX.matches(remoteId)) {
+                    throw BackupException.InvalidFormat("Vocabulary UUID is required.")
+                }
                 if (remoteId.isNotEmpty()) {
                     if (vocabRemoteIds.contains(remoteId)) {
                         throw BackupException.InvalidFormat("Duplicate vocabulary remoteId in backup.")

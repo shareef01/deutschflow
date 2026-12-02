@@ -75,6 +75,76 @@ class BackupManagerIntegrationTest {
     }
 
     @Test
+    fun restoreMatchesRenamedCardsByUuidWithoutDuplicatingOrReattachingHistory() = runBlocking {
+        val source = sourceDb.vocabularyDao()
+        val target = targetDb.vocabularyDao()
+        val original = VocabularyEntity(germanText = "Fahrad", englishTranslation = "bicycle")
+        source.insertVocabulary(original)
+        targetBackupManager.importBackup(sourceBackupManager.exportBackup())
+        val local = requireNotNull(target.findByGermanText("Fahrad"))
+        val sourceCard = requireNotNull(source.findByGermanText("Fahrad"))
+        source.updateVocabulary(
+            sourceCard.copy(
+                germanText = "Fahrrad",
+                germanTextKey = germanKey("Fahrrad"),
+                lastModifiedAt = sourceCard.lastModifiedAt + 1
+            )
+        )
+        sourceDb.reviewEventDao().insert(
+            ReviewEventEntity(
+                vocabularyId = sourceCard.id,
+                rating = "GOOD",
+                scheduledDays = 1,
+                actualDays = 1,
+                reviewedAtTimestamp = sourceCard.lastModifiedAt,
+                isExtraPractice = false
+            )
+        )
+
+        val backup = sourceBackupManager.exportBackup()
+        repeat(2) { targetBackupManager.importBackup(backup) }
+        val restored = requireNotNull(target.findByGermanText("Fahrrad"))
+        assertNull(target.findByGermanText("Fahrad"))
+        assertEquals(local.id, restored.id)
+        assertEquals(original.remoteId, restored.remoteId)
+        assertEquals(restored.id, targetDb.reviewEventDao().getAllEventsList().single().vocabularyId)
+        assertEquals(1, JSONObject(targetBackupManager.exportBackup()).getJSONArray("vocabulary").length())
+    }
+
+    @Test
+    fun encryptedRoundTripPreservesReviewHistoryForTwoSensesOfOneSpelling() = runBlocking {
+        val source = sourceDb.vocabularyDao()
+        val target = targetDb.vocabularyDao()
+        target.save(VocabularyEntity(germanText = "Haus", englishTranslation = "house"))
+        val bench = VocabularyEntity(germanText = "Bank", englishTranslation = "bench", article = "die", interval = 3, reviewCount = 2)
+        val finance = VocabularyEntity(germanText = "Bank", englishTranslation = "financial institution", article = "die", interval = 10, reviewCount = 5)
+        for ((card, rating) in listOf(bench to "GOOD", finance to "EASY")) {
+            source.save(card, separateSense = true)
+            val stored = requireNotNull(source.findByRemoteId(card.remoteId))
+            sourceDb.reviewEventDao().insert(ReviewEventEntity(
+                vocabularyId = stored.id, rating = rating, scheduledDays = card.interval,
+                actualDays = card.interval, reviewedAtTimestamp = System.currentTimeMillis(), isExtraPractice = false
+            ))
+        }
+
+        val passphrase = "DeutschFlow test passphrase"
+        val backup = sourceBackupManager.exportBackup(passphrase.toCharArray())
+        repeat(2) { targetBackupManager.importBackup(backup, passphrase.toCharArray()) }
+
+        assertEquals(3, target.countOnce())
+        val restoredBench = requireNotNull(target.findByRemoteId(bench.remoteId))
+        val restoredFinance = requireNotNull(target.findByRemoteId(finance.remoteId))
+        assertEquals("bench", restoredBench.englishTranslation)
+        assertEquals(3, restoredBench.interval)
+        assertEquals("financial institution", restoredFinance.englishTranslation)
+        assertEquals(10, restoredFinance.interval)
+        val events = targetDb.reviewEventDao().getAllEventsList()
+        assertEquals(2, events.size)
+        assertEquals(mapOf("GOOD" to restoredBench.id, "EASY" to restoredFinance.id),
+            events.associate { it.rating to it.vocabularyId })
+    }
+
+    @Test
     fun roundTripMergesIndependentSameDayAwardsAndPreservesTheEaseFloor() = runBlocking {
         val today = LocalDate.now().toString()
         sourceDb.vocabularyDao().insertVocabulary(
@@ -298,6 +368,7 @@ class BackupManagerIntegrationTest {
                 germanText = "Haus",
                 germanTextKey = germanKey("Haus"),
                 englishTranslation = "building, house",
+                remoteId = persistedHaus.remoteId,
                 timestamp = now - 50000,
                 interval = 1,
                 easeFactor = 2.5f,
@@ -414,6 +485,7 @@ class BackupManagerIntegrationTest {
                 put(JSONObject().apply {
                     put("id", 1)
                     put("germanText", "Buch")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "book")
                 })
             })
@@ -474,6 +546,7 @@ class BackupManagerIntegrationTest {
                 put(JSONObject().apply {
                     put("id", 1) // Backup ID 1
                     put("germanText", "Banane")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "banana")
                     put("interval", 2)
                     put("easeFactor", 2.5f)
@@ -540,6 +613,7 @@ class BackupManagerIntegrationTest {
                 put(JSONObject().apply {
                     put("id", 2)
                     put("germanText", "Kirsche")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "cherry")
                     put("interval", 1)
                     put("easeFactor", 2.5f)
@@ -598,6 +672,7 @@ class BackupManagerIntegrationTest {
                 put(JSONObject().apply {
                     put("id", 2)
                     put("germanText", "Kirsche")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "cherry")
                     put("interval", 1)
                     put("easeFactor", 2.5f)
@@ -925,6 +1000,7 @@ class BackupManagerIntegrationTest {
                     put("id", 999) // Backup ID 999
                     put("germanText", "Hund")
                     put("englishTranslation", "dog (merged)")
+                    put("remoteId", targetDog.remoteId)
                     put("interval", 3)
                     put("easeFactor", 2.6f)
                     put("reviewCount", 2)
@@ -969,11 +1045,13 @@ class BackupManagerIntegrationTest {
                 put(JSONObject().apply {
                     put("id", 10)
                     put("germanText", "Katze")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "cat")
                 })
                 put(JSONObject().apply {
                     put("id", 20)
                     put("germanText", "Maus")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "mouse")
                 })
             })
@@ -1047,11 +1125,13 @@ class BackupManagerIntegrationTest {
                 put(JSONObject().apply {
                     put("id", 101)
                     put("germanText", "Mond")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "moon")
                 })
                 put(JSONObject().apply {
                     put("id", 102)
                     put("germanText", "Stern")
+                    put("remoteId", UUID.randomUUID().toString())
                     put("englishTranslation", "star")
                 })
             })

@@ -403,6 +403,7 @@ describe("exportLibrary / importLibrary", () => {
       vocabulary: [{
         germanText: "das Haus",
         englishTranslation: "house (old)",
+        remoteId: local.remoteId,
         article: "",
         exampleSentence: "Old example.",
         timestamp: 1_000,
@@ -416,6 +417,7 @@ describe("exportLibrary / importLibrary", () => {
       activityLog: [],
     });
 
+    expect(await db.vocabulary.count()).toBe(1);
     const merged = (await db.vocabulary.toArray())[0];
     expect(merged.englishTranslation).toBe("the home");
     expect(merged.article).toBe("das");

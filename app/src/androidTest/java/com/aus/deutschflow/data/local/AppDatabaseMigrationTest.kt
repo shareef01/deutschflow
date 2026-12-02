@@ -539,7 +539,7 @@ class AppDatabaseMigrationTest {
                     "plural, conjugation, nextReview, interval, easeFactor, reviewCount, " +
                     "synonyms, antonyms, remoteId, lastModifiedAt) " +
                     "VALUES ('der Baum', 'the tree', 1000, '', 'der', 'Bäume', '', " +
-                    "0, 0, 2.5, 0, '', '', 'fixture-uuid', 1000)"
+                    "0, 0, 2.5, 0, '', '', 'a1111111-2222-4333-8444-555555555555', 1000)"
             )
             db.execSQL(
                 "INSERT INTO transcripts (fullText, timestamp, remoteId, lastModifiedAt) " +
@@ -556,7 +556,7 @@ class AppDatabaseMigrationTest {
             assertEquals("der Baum", saved.first().germanText)
             // Nothing about the row changes; the version step is purely so the
             // recorded hash can be brought up to date.
-            assertEquals("fixture-uuid", saved.first().remoteId)
+            assertEquals("a1111111-2222-4333-8444-555555555555", saved.first().remoteId)
 
             val transcripts = runBlocking { database.transcriptDao().getAllTranscripts().first() }
             assertEquals(1, transcripts.size)
@@ -589,7 +589,7 @@ class AppDatabaseMigrationTest {
             TEST_DB, DATABASE_VERSION, true,
             MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
             MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-            MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
+            MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22
         )
 
         val database = openAsReleaseWould()
@@ -1037,7 +1037,7 @@ class AppDatabaseMigrationTest {
             insert("Übung", "uebung", "exercise", 2000L, article = "die",
                 plural = "Übungen", nextReview = 9000L, interval = 14,
                 easeFactor = 2.6f, reviewCount = 5,
-                remoteId = "rem-ubung", lastModifiedAt = 2000L)
+                remoteId = "a1111111-2222-4333-8444-555555555551", lastModifiedAt = 2000L)
             // The pair the old key welded together. These are separate words.
             // The two words whose keys the old fold collapsed. Only one of each pair
             // can exist in a v16 library - they both wanted `masse` / `busse` and the
@@ -1047,12 +1047,12 @@ class AppDatabaseMigrationTest {
             // production save path, where the assertion is actually meaningful.
             insert("Maße", "masse", "measurements", 3000L, plural = "Maße",
                 nextReview = 4000L, interval = 3, reviewCount = 2,
-                remoteId = "rem-masse", lastModifiedAt = 3000L)
+                remoteId = "a1111111-2222-4333-8444-555555555552", lastModifiedAt = 3000L)
             insert("Buße", "busse", "penance", 5000L,
-                remoteId = "rem-busse", lastModifiedAt = 5000L)
+                remoteId = "a1111111-2222-4333-8444-555555555553", lastModifiedAt = 5000L)
             // Already correct: same key before and after, so this row must not move.
             insert("Haus", "haus", "house", 7000L, nextReview = 8000L, interval = 6,
-                reviewCount = 4, remoteId = "rem-haus", lastModifiedAt = 7000L)
+                reviewCount = 4, remoteId = "a1111111-2222-4333-8444-555555555554", lastModifiedAt = 7000L)
 
             // Review history keyed to the Haus row (id 4), which must survive the
             // re-key with its vocabularyId intact — a dangling reference is exactly the
@@ -1113,25 +1113,11 @@ class AppDatabaseMigrationTest {
                     both.getValue("Masse").germanTextKey
                 )
 
-                // The umlaut/case rules still merge after the re-key. v16 forbids
-                // seeding such a pair directly (the index is UNIQUE), so this has to go
-                // through the production save path - which is where the ß pairs above
-                // prove the opposite behaviour.
-                val beforeCaseSave = withBothHalves.size
                 database.vocabularyDao().save(
-                    VocabularyEntity(
-                        germanText = "übung",
-                        englishTranslation = "practice",
-                        timestamp = 9000L
-                    )
+                    VocabularyEntity(germanText = "übung", englishTranslation = "practice", timestamp = 9000L)
                 )
-                val afterCaseSave = database.vocabularyDao().getAllVocabulary().first()
-                assertEquals(
-                    "the case variant must still fold into the existing row",
-                    beforeCaseSave,
-                    afterCaseSave.size
-                )
-                assertEquals("Übung", afterCaseSave.single { it.germanTextKey == "uebung" }.germanText)
+                val bothSpellings = database.vocabularyDao().findAllByKey("uebung")
+                assertEquals(setOf("Übung", "übung"), bothSpellings.map { it.germanText }.toSet())
 
                 // The re-key left a word that never needed re-keying completely alone.
                 val ubung = byText.getValue("Übung")
@@ -1142,12 +1128,12 @@ class AppDatabaseMigrationTest {
                 assertEquals(14, ubung.interval)
                 assertEquals(9000L, ubung.nextReview)
                 assertEquals(2.6f, ubung.easeFactor, 0.001f)
-                assertEquals("rem-ubung", ubung.remoteId)
+                assertEquals("a1111111-2222-4333-8444-555555555551", ubung.remoteId)
                 assertEquals("uebung", ubung.germanTextKey)
 
                 // Metadata and SRS state survive per-row, not just for the merged winner.
                 val masse = both.getValue("Maße")
-                assertEquals("rem-masse", masse.remoteId)
+                assertEquals("a1111111-2222-4333-8444-555555555552", masse.remoteId)
                 assertEquals(3000L, masse.lastModifiedAt)
                 assertEquals(3, masse.interval)
                 assertEquals(2, masse.reviewCount)
@@ -1227,6 +1213,68 @@ class AppDatabaseMigrationTest {
                 assertEquals(15, cursor.getInt(0))
                 assertTrue(cursor.isNull(1))
             }
+        }
+    }
+
+    @Test
+    fun migration21To22PreservesCardsAndReviewsAndRepairsRepeatedVocabularyUuids() {
+        val uuid = "a1111111-2222-4333-8444-555555555555"
+        helper.createDatabase(TEST_DB, 21).use { db ->
+            db.execSQL(
+                "INSERT INTO vocabulary (id, germanText, germanTextKey, englishTranslation, timestamp, interval, remoteId) " +
+                    "VALUES (11, 'Bank', 'bank', 'bench', 1, 3, ?), (12, 'Stuhl', 'stuhl', 'chair', 2, 8, ?)",
+                arrayOf(uuid, uuid.uppercase())
+            )
+            db.execSQL(
+                "INSERT INTO review_events (vocabularyId, rating, scheduledDays, actualDays, reviewedAtTimestamp, isExtraPractice) " +
+                    "VALUES (12, 'GOOD', 8, 8, 10, 0)"
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 22, true, MIGRATION_21_22).use { db ->
+            db.query("SELECT id, interval, remoteId FROM vocabulary ORDER BY id").use { rows ->
+                assertEquals(2, rows.count)
+                assertTrue(rows.moveToFirst())
+                assertEquals(11, rows.getInt(0))
+                assertEquals(3, rows.getInt(1))
+                assertEquals(uuid, rows.getString(2))
+                assertTrue(rows.moveToNext())
+                assertEquals(12, rows.getInt(0))
+                assertEquals(8, rows.getInt(1))
+                assertNotEquals(uuid, rows.getString(2))
+                assertEquals(36, rows.getString(2).length)
+            }
+            db.query("SELECT vocabularyId FROM review_events").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(12, rows.getInt(0))
+            }
+            db.execSQL(
+                "INSERT INTO vocabulary (germanText, germanTextKey, englishTranslation, timestamp) " +
+                    "VALUES ('Bank', 'bank', 'financial institution', 3)"
+            )
+        }
+    }
+
+    @Test
+    fun migration20To21IndexesReviewIdsWithoutDeletingDuplicateOrOrphanEvents() {
+        helper.createDatabase(TEST_DB, 20).use { db ->
+            db.execSQL(
+                "INSERT INTO review_events (id, vocabularyId, rating, scheduledDays, " +
+                    "actualDays, reviewedAtTimestamp, isExtraPractice, remoteId) VALUES " +
+                    "(1, 100, 'AGAIN', 2, 3, 5, 0, 'legacy-uuid'), " +
+                    "(2, 101, 'GOOD', 3, 4, 6, 0, 'legacy-uuid')"
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 21, true, MIGRATION_20_21).use { db ->
+            db.query("SELECT id, vocabularyId FROM review_events WHERE remoteId = 'legacy-uuid' ORDER BY id")
+                .use { rows ->
+                    assertEquals(2, rows.count)
+                    assertTrue(rows.moveToFirst())
+                    assertEquals(1, rows.getInt(0))
+                    assertEquals(100, rows.getInt(1))
+                    assertTrue(rows.moveToNext())
+                    assertEquals(2, rows.getInt(0))
+                    assertEquals(101, rows.getInt(1))
+                }
         }
     }
 

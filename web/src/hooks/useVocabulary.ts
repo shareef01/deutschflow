@@ -78,12 +78,12 @@ export function useVocabulary() {
    */
   const [error, setError] = useState<TKey | null>(null);
 
-  const addVocabulary = async (german: string, english: string): Promise<boolean> => {
+  const addVocabulary = async (german: string, english: string, article = ""): Promise<boolean> => {
     const germanText = german.trim();
     const translation = english.trim();
     if (!germanText || !translation) return false;
     try {
-      await saveVocabulary(db, { germanText, englishTranslation: translation });
+      await saveVocabulary(db, { germanText, englishTranslation: translation, article }, true);
       setError(null);
       return true;
     } catch {

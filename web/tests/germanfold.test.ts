@@ -98,24 +98,11 @@ describe("saving an umlaut word twice", () => {
     await db.open();
   });
 
-  it("merges rather than making a second row", async () => {
-    await saveVocabulary(db, {
-      germanText: "Übung",
-      englishTranslation: "exercise",
-      article: "die",
-    });
-    await saveVocabulary(db, {
-      germanText: "übung",
-      englishTranslation: "practice",
-      plural: "Übungen",
-    });
-
-    expect(await db.vocabulary.count()).toBe(1);
-    const row = (await db.vocabulary.toArray())[0];
-    // The merge keeps what each copy knew.
-    expect(row.article).toBe("die");
-    expect(row.plural).toBe("Übungen");
-    expect(row.englishTranslation).toBe("practice");
+  it("uses the folded key to find both independently saved senses", async () => {
+    await saveVocabulary(db, { germanText: "Übung", englishTranslation: "exercise", article: "die" });
+    await saveVocabulary(db, { germanText: "übung", englishTranslation: "practice" });
+    const rows = await db.vocabulary.where("germanTextKey").equals("uebung").toArray();
+    expect(rows.map((row) => row.englishTranslation)).toEqual(["exercise", "practice"]);
   });
 
   // Deliberate: these now stay separate words in the library. See foldGermanKey.

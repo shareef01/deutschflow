@@ -256,7 +256,9 @@ class TranscriptViewModel @Inject constructor(
         // dialect - used to escape a bare launch and kill the process.
         launchGuarded(TAG) {
             clearResult()
-            speechRecognizerHelper.startListening(preferenceManager.selectedDialect.first())
+            val dialect = preferenceManager.selectedDialect.first()
+            ttsHelper.stop()
+            speechRecognizerHelper.startListening(dialect)
         }
     }
 
@@ -284,8 +286,7 @@ class TranscriptViewModel @Inject constructor(
         utteranceToken++
         _permissionDenied.value = false
         clearResult()
-        speechRecognizerHelper.submitTyped(utterance)
-        return true
+        return speechRecognizerHelper.submitTyped(utterance)
     }
 
     /** Forgets the last utterance's analysis, ahead of a new one. */

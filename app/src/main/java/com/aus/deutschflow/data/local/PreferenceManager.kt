@@ -42,8 +42,13 @@ class PreferenceManager @Inject constructor(
 
     sealed interface ApiKeyState {
         data object Missing : ApiKeyState
-        data class Available(val value: String) : ApiKeyState
-        data class LegacyPlaintext(val value: String) : ApiKeyState
+        data class Available(val value: String) : ApiKeyState {
+            override fun toString() = "Available([redacted])"
+        }
+
+        data class LegacyPlaintext(val value: String) : ApiKeyState {
+            override fun toString() = "LegacyPlaintext([redacted])"
+        }
         data object Unreadable : ApiKeyState
     }
 
@@ -235,7 +240,7 @@ class PreferenceManager @Inject constructor(
             // there is nothing to migrate - or the legacy value is still exactly what we
             // encrypted. Anything else means it changed under us and we leave it alone.
             val current = preferences[KEY_API_KEY_LEGACY]
-            if (current == null || preferences[KEY_API_KEY_ENCRYPTED] != null) return@edit
+            if (current != legacy || preferences[KEY_API_KEY_ENCRYPTED] != null) return@edit
             preferences[KEY_API_KEY_ENCRYPTED] = encrypted
             preferences.remove(KEY_API_KEY_LEGACY)
             migrated = true

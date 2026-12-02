@@ -7,6 +7,7 @@ import com.aus.deutschflow.data.local.dao.RoleplayDao
 import com.aus.deutschflow.data.local.dao.TranscriptDao
 import com.aus.deutschflow.data.local.dao.UserStatsDao
 import com.aus.deutschflow.data.local.dao.VocabularyDao
+import com.aus.deutschflow.data.local.dao.VocabularyIdentity
 import com.aus.deutschflow.data.local.entities.ActivityEntity
 import com.aus.deutschflow.data.local.entities.ReviewEventEntity
 import com.aus.deutschflow.data.local.entities.RoleplayMessageEntity
@@ -25,10 +26,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupValidationTest {
+    @Test
+    fun importParserBoundsObjectAndArrayNesting() {
+        val nested = """{"extra":${"[".repeat(32)}0${"]".repeat(32)}}"""
+        assertThrows(BackupException.InvalidFormat::class.java) {
+            BackupManager.parseBackupObject(nested)
+        }
+    }
+
+    @Test
+    fun importParserIgnoresDelimitersInsideJsonStrings() {
+        val value = "\"\\#/" + "[".repeat(40)
+        val json = JSONObject().put("extra", value).toString()
+        assertEquals(value, BackupManager.parseBackupObject(json).getString("extra"))
+    }
+
 
     private fun createValidBackupJson(
         format: String = BACKUP_FORMAT,
-        version: Int = CURRENT_BACKUP_VERSION,
+        version: Int = 3,
         vocabulary: JSONArray = JSONArray(),
         transcripts: JSONArray = JSONArray(),
         userStats: JSONArray = JSONArray(),
@@ -46,7 +62,25 @@ class BackupValidationTest {
     }
 
     @Test
-    fun `valid empty v2 backup passes validation`() {
+    fun `v4 accepts a repeated spelling with distinct card UUIDs`() {
+        val rows = JSONArray()
+        fun sense(translation: String, uuid: String) = JSONObject()
+            .put("germanText", "Bank").put("englishTranslation", translation).put("remoteId", uuid)
+        val uuid = "a1111111-2222-4333-8444-555555555555"
+        val second = sense("financial institution", "a1111111-2222-4333-8444-555555555556")
+        rows.put(sense("bench", uuid)).put(second)
+        BackupManager.validateBackupJson(createValidBackupJson(version = CURRENT_BACKUP_VERSION, vocabulary = rows))
+        assertThrows(BackupException.InvalidFormat::class.java) {
+            BackupManager.validateBackupJson(createValidBackupJson(vocabulary = rows))
+        }
+        second.put("remoteId", uuid)
+        assertThrows(BackupException.InvalidFormat::class.java) {
+            BackupManager.validateBackupJson(createValidBackupJson(version = CURRENT_BACKUP_VERSION, vocabulary = rows))
+        }
+    }
+
+    @Test
+    fun `valid empty v3 backup passes validation`() {
         val backup = createValidBackupJson()
         BackupManager.validateBackupJson(backup)
     }
@@ -319,6 +353,14 @@ class BackupValidationTest {
         var nextTranscriptId = 1
 
         val fakeVocabularyDao = object : VocabularyDao {
+            override suspend fun findAllByKey(key: String) = vocabMap.values.filter { it.germanTextKey == key }
+            override suspend fun findByRemoteId(remoteId: String) = vocabMap.values.firstOrNull { it.remoteId == remoteId }
+            override suspend fun insertSense(vocabulary: VocabularyEntity): Long {
+                insertVocabulary(vocabulary)
+                return vocabMap.values.single { it.remoteId == vocabulary.remoteId }.id.toLong()
+            }
+            override suspend fun getVocabularyIdentities() =
+                vocabMap.values.map { VocabularyIdentity(it.id, it.germanTextKey, it.remoteId, it.germanText, it.englishTranslation, it.article) }
             override fun getAllVocabulary(): Flow<List<VocabularyEntity>> = emptyFlow()
             override suspend fun getAllVocabularyList(): List<VocabularyEntity> =
                 vocabMap.values.filter { it.germanTextKey != "__archived_deleted__" }
@@ -573,6 +615,14 @@ class BackupValidationTest {
 
         val manager = BackupManager(
             vocabularyDao = object : VocabularyDao {
+                override suspend fun findAllByKey(key: String) = vocabMap.values.filter { it.germanTextKey == key }
+                override suspend fun findByRemoteId(remoteId: String) = vocabMap.values.firstOrNull { it.remoteId == remoteId }
+                override suspend fun insertSense(vocabulary: VocabularyEntity): Long {
+                    insertVocabulary(vocabulary)
+                    return vocabMap.values.single { it.remoteId == vocabulary.remoteId }.id.toLong()
+                }
+                override suspend fun getVocabularyIdentities() =
+                    vocabMap.values.map { VocabularyIdentity(it.id, it.germanTextKey, it.remoteId, it.germanText, it.englishTranslation, it.article) }
                 override fun getAllVocabulary(): Flow<List<VocabularyEntity>> = emptyFlow()
                 override suspend fun getAllVocabularyList(): List<VocabularyEntity> = vocabMap.values.toList()
                 override fun countVocabulary(): Flow<Int> = emptyFlow()

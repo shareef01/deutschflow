@@ -12,6 +12,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -533,6 +534,7 @@ class GroqHelper @Inject constructor(
         }
 
         private const val TIMEOUT_MS = 30_000
+        private const val REQUEST_DEADLINE_MS = 45_000L
 
         internal const val MAX_POST_RETRIES = 2
         internal val RETRY_BACKOFF_MS = listOf(300L, 600L)
@@ -581,14 +583,16 @@ class GroqHelper @Inject constructor(
             apiKey: String,
             errorMessage: (Int, String?) -> String,
             timeoutMs: Int = TIMEOUT_MS,
-            waitBeforeRetry: suspend (Long) -> Unit = { delay(it) }
+            waitBeforeRetry: suspend (Long) -> Unit = { delay(it) },
+            requestDeadlineMs: Long = REQUEST_DEADLINE_MS
         ): String = postTo(
             endpoint = endpoint,
             body = body,
             apiKey = apiKey,
             errorMessage = { status, errBody, _ -> errorMessage(status, errBody) },
             timeoutMs = timeoutMs,
-            waitBeforeRetry = waitBeforeRetry
+            waitBeforeRetry = waitBeforeRetry,
+            requestDeadlineMs = requestDeadlineMs
         )
 
         @JvmName("postToWithRetryAfter")
@@ -598,10 +602,13 @@ class GroqHelper @Inject constructor(
             apiKey: String,
             errorMessage: (Int, String?, Long?) -> String,
             timeoutMs: Int = TIMEOUT_MS,
-            waitBeforeRetry: suspend (Long) -> Unit = { delay(it) }
-        ): String = retryPost(waitBeforeRetry) {
-            postAttempt(endpoint, body, apiKey, errorMessage, timeoutMs)
-        }
+            waitBeforeRetry: suspend (Long) -> Unit = { delay(it) },
+            requestDeadlineMs: Long = REQUEST_DEADLINE_MS
+        ): String = withTimeoutOrNull(requestDeadlineMs) {
+            retryPost(waitBeforeRetry) {
+                postAttempt(endpoint, body, apiKey, errorMessage, timeoutMs)
+            }
+        } ?: throw SocketTimeoutException("Groq request deadline exceeded")
 
         @VisibleForTesting
         internal suspend fun retryPost(
@@ -656,6 +663,7 @@ class GroqHelper @Inject constructor(
         ): String = coroutineScope {
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 doOutput = true
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs

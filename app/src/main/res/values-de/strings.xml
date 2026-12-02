@@ -104,6 +104,8 @@
     <string name="library_dialog_edit_title">Wort bearbeiten</string>
     <string name="library_dialog_edit_confirm">Änderungen speichern</string>
     <string name="library_field_german">Deutsch</string>
+    <string name="library_field_article">Artikel (der, die, das)</string>
+    <string name="library_add_sense_hint">Verwende dieselbe Schreibweise für eine weitere Bedeutung. Sie wird separat gelernt.</string>
     <string name="library_field_translation">Übersetzung</string>
 
     <!-- Word detail -->
@@ -336,7 +338,10 @@
     <string name="settings_cefr_level">GER-Niveau</string>
     <string name="settings_cefr_level_desc">Komplexität der KI-Gespräche und Analysen anpassen</string>
     <string name="settings_cefr_none">Keines (Standard)</string>
-    <string name="settings_tts_privacy_desc">Bevorzugt geräteinterne Stimmen für mehr Datenschutz.</string>
+    <string name="tts_playback_failed">Die Sprachausgabe ist fehlgeschlagen. Versuche es erneut, sobald die Audioausgabe verfügbar ist.</string>
+    <string name="tts_text_too_long">Dieser Text ist zu lang, um ihn am Stück vorzulesen.</string>
+    <string name="speech_result_queue_full">Die Spracherkennung verarbeitet noch Eingaben. Warte kurz und versuche es erneut.</string>
+    <string name="settings_tts_privacy_desc">Bevorzugt Stimmen auf dem Gerät. Wenn keine verfügbar sind, kann die Sprachausgabe Text über das Netzwerk senden.</string>
     <string name="action_translate">Übersetzung</string>
 
     <!-- Daily word notification -->

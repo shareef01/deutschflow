@@ -234,7 +234,7 @@ class StudyViewModel @Inject constructor(
                 // Null means exactly that: the word is gone, and nothing is written.
                 val persisted = database.withTransaction {
                     val fresh = vocabularyDao.findById(card.id) ?: return@withTransaction null
-                    val rescheduled = srsEngine.calculateNextReview(fresh, quality)
+                    val rescheduled = srsEngine.calculateNextReview(fresh, quality, now)
                     val schedule = scheduleFor(fresh, rescheduled, quality, extraPractice)
                     val actualDays = elapsedReviewDays(database.reviewEventDao().latestReviewTimestamp(fresh.id), now)
                     val nextLastStudiedAt =

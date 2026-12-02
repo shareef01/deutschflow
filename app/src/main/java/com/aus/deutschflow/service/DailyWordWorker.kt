@@ -7,12 +7,15 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import com.aus.deutschflow.di.WorkerEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import com.aus.deutschflow.data.local.PreferenceManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.ZonedDateTime
@@ -109,9 +112,9 @@ class DailyWordWorker(
             context: Context,
             preferences: PreferenceManager,
             now: ZonedDateTime = ZonedDateTime.now()
-        ): Boolean {
+        ): Boolean = rescheduleMutex.withLock {
             val current = now.offset.totalSeconds
-            if (preferences.dailyWordZoneOffset.first() == current) return false
+            if (preferences.dailyWordZoneOffset.first() == current) return@withLock false
 
             // The move and the record of it go together, uncancellably. Called from the
             // worker, the re-enqueue cancels the very run making the call, and a
@@ -122,10 +125,10 @@ class DailyWordWorker(
                     UNIQUE_NAME,
                     ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
                     request(now)
-                )
+                ).await()
                 preferences.setDailyWordZoneOffset(current)
             }
-            return true
+            true
         }
 
         private fun request(now: ZonedDateTime = ZonedDateTime.now()) =
@@ -152,6 +155,7 @@ class DailyWordWorker(
             return Duration.between(now, target).toMillis()
         }
 
+        private val rescheduleMutex = Mutex()
         private const val UNIQUE_NAME = "daily-word"
 
         /**

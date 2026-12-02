@@ -53,10 +53,7 @@ object BackupCrypto {
         val salt = ByteArray(SALT_LENGTH_BYTES).apply { secureRandom.nextBytes(this) }
         val iv = ByteArray(IV_LENGTH_BYTES).apply { secureRandom.nextBytes(this) }
 
-        val keySpec = PBEKeySpec(passphrase, salt, ITERATIONS, KEY_LENGTH_BITS)
-        val keyFactory = SecretKeyFactory.getInstance(KDF_ALGORITHM)
-        val keyBytes = keyFactory.generateSecret(keySpec).encoded
-        val secretKey = SecretKeySpec(keyBytes, "AES")
+        val secretKey = deriveKey(passphrase, salt, ITERATIONS)
 
         val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(TAG_LENGTH_BITS, iv))
@@ -71,6 +68,20 @@ object BackupCrypto {
             put("iv", Base64.getEncoder().encodeToString(iv))
             put("ciphertext", Base64.getEncoder().encodeToString(cipherBytes))
         }.toString(2)
+    }
+
+    private fun deriveKey(passphrase: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
+        val spec = PBEKeySpec(passphrase, salt, iterations, KEY_LENGTH_BITS)
+        try {
+            val bytes = SecretKeyFactory.getInstance(KDF_ALGORITHM).generateSecret(spec).encoded
+            try {
+                return SecretKeySpec(bytes, "AES")
+            } finally {
+                bytes.fill(0)
+            }
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     fun decrypt(encryptedJson: JSONObject, passphrase: CharArray?): String {
@@ -117,6 +128,12 @@ object BackupCrypto {
             throw BackupException.CapacityExceeded("Ciphertext exceeds maximum supported size (50 MB plaintext).")
         }
 
+        if (saltStr.length > ((MAX_SALT_BYTES + 2) / 3) * 4 ||
+            ivStr.length > ((IV_LENGTH_BYTES + 2) / 3) * 4
+        ) {
+            throw BackupException.CorruptedData("Invalid salt or IV length.")
+        }
+
         val salt = try {
             Base64.getDecoder().decode(saltStr)
         } catch (e: Exception) {
@@ -152,10 +169,7 @@ object BackupCrypto {
         }
 
         try {
-            val keySpec = PBEKeySpec(passphrase, salt, iterations, KEY_LENGTH_BITS)
-            val keyFactory = SecretKeyFactory.getInstance(KDF_ALGORITHM)
-            val keyBytes = keyFactory.generateSecret(keySpec).encoded
-            val secretKey = SecretKeySpec(keyBytes, "AES")
+            val secretKey = deriveKey(passphrase, salt, iterations)
 
             val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(TAG_LENGTH_BITS, iv))

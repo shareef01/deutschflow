@@ -17,12 +17,9 @@ private const val TAG = "KeystoreCipher"
 /**
  * Encrypts the API key so that it is not sitting in the clear on the device.
  *
- * The key material lives in the Android Keystore and never enters this process -
- * on a device with a TEE or StrongBox it never leaves secure hardware at all, so a
- * copy of the DataStore file is worth nothing on its own. That file is already
- * excluded from cloud backup and device transfer; this is the other half, for the
- * cases that exclusion does not cover, like a rooted device or an adb backup of a
- * debuggable build.
+ * The encryption key lives in Android Keystore. Hardware backing is device dependent
+ * and is not checked here. The app still handles the credential in plaintext while
+ * sending requests. DataStore is excluded from cloud backup and device transfer.
  *
  * No dependency: androidx.security's EncryptedSharedPreferences would do the same
  * job, and it is deprecated. AES/GCM through javax.crypto is about sixty lines and
@@ -51,10 +48,8 @@ open class KeystoreCipher @Inject constructor() {
     /**
      * @return the plaintext, or null when the stored value cannot be read.
      *
-     * Null is an ordinary outcome, not an error to escalate: the Keystore entry is
-     * dropped when the device's lock screen is removed, and a restored backup can
-     * carry ciphertext whose key never came with it. Both mean the same thing to the
-     * user - the key is gone and needs entering again - and neither is a crash.
+     * An unavailable key, including ciphertext copied without its Keystore entry,
+     * is recoverable by entering the credential again.
      */
     open fun decrypt(stored: String): String? = try {
         val bytes = Base64.decode(stored, Base64.NO_WRAP)

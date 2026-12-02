@@ -6,7 +6,7 @@ import type {
   RoleplayMessageEntry,
   ReviewEventEntry,
 } from "./schema";
-import { foldGermanKey } from "./schema";
+import { foldGermanKey, sameVocabularySense, UUID_REGEX } from "./schema";
 import { withFurthestScheduleOf } from "./repository";
 
 /**
@@ -28,7 +28,7 @@ import { withFurthestScheduleOf } from "./repository";
  */
 
 /** Bumped only if the shape changes in a way an older import cannot read. */
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;
 
 export const ENCRYPTED_BACKUP_FORMAT = "deutschflow-library-encrypted";
 export const ENCRYPTED_BACKUP_VERSION = 1;
@@ -200,7 +200,6 @@ function mergeActivity(existing: ActivityEntry, incoming: ActivityEntry): Activi
     ...(Object.keys(xpAwards).length ? { xpAwards } : {}),
   };
 }
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isValidCalendarDate(dateStr: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
@@ -391,7 +390,10 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
       throw new ImportError("invalid", "Vocabulary text and translation are required.");
     }
     const key = foldGermanKey(germanText);
-    if (vocabKeys.has(key)) {
+    if (key === "__archived_deleted__") {
+      throw new ImportError("invalid", "Reserved vocabulary spelling.");
+    }
+    if (backup.version < 4 && vocabKeys.has(key)) {
       throw new ImportError("invalid", `Duplicate canonical vocabulary key in backup: "${germanText}".`);
     }
     vocabKeys.add(key);
@@ -401,6 +403,9 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
         throw new ImportError("invalid", "Invalid or duplicate vocabulary id.");
       }
       ids.add(row.id as number);
+    }
+    if (backup.version >= 4 && !UUID_REGEX.test(str(row.remoteId).trim())) {
+      throw new ImportError("invalid", "Vocabulary UUID is required.");
     }
     if (typeof row.remoteId === "string" && row.remoteId.trim()) {
       const rId = row.remoteId.trim().toLowerCase();
@@ -621,6 +626,23 @@ export async function importLibrary(
   }
 
   validateBackup(parsedBackup);
+  const vocabularyIds = new Map<Record<string, unknown>, string>();
+  // WebCrypto can suspend outside the IndexedDB transaction without closing it.
+  for (const row of parsedBackup.vocabulary) {
+    if (!isRecord(row)) continue;
+    const remoteId = str(row.remoteId).trim().toLowerCase();
+    if (UUID_REGEX.test(remoteId)) {
+      vocabularyIds.set(row, remoteId);
+      continue;
+    }
+    const identity = [str(row.germanText).trim(), str(row.englishTranslation).trim(), str(row.article)];
+    const seed = "deutschflow-vocabulary:" + identity.map((value) => `${value.length}:${value}`).join("");
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed)));
+    bytes[6] = (bytes[6] & 15) | 128;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes.subarray(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    vocabularyIds.set(row, `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`);
+  }
   const result: ImportResult = {
     vocabularyAdded: 0,
     vocabularyMerged: 0,
@@ -634,7 +656,7 @@ export async function importLibrary(
     await db.transaction(
       "rw",
       [db.vocabulary, db.transcripts, db.userStats, db.activityLog, db.reviewEvents, db.roleplayMessages],
-      () => applyImport(db, parsedBackup as LibraryBackup, result)
+      () => applyImport(db, parsedBackup as LibraryBackup, result, vocabularyIds)
     );
   } catch (err) {
     if (err instanceof ImportError) throw err;
@@ -648,7 +670,8 @@ export async function importLibrary(
 async function applyImport(
   db: DeutschFlowDB,
   backup: LibraryBackup,
-  result: ImportResult
+  result: ImportResult,
+  incomingVocabularyIds: ReadonlyMap<Record<string, unknown>, string>,
 ): Promise<void> {
   const vocabulary = Array.isArray(backup.vocabulary) ? backup.vocabulary : [];
   const vocabularyIds = new Map<number, number>();
@@ -687,10 +710,22 @@ async function applyImport(
 
   // Pre-load all existing vocabulary into an in-memory index for fast O(1) matching
   const existingVocab = await db.vocabulary.toArray();
-  const existingByKey = new Map<string, VocabularyEntry>();
-  for (const v of existingVocab) {
-    existingByKey.set(v.germanTextKey, v);
+  const existingByKey = new Map<string, VocabularyEntry[]>();
+  const existingByRemoteId = new Map<string, VocabularyEntry[]>();
+  for (const card of existingVocab) {
+    if (backup.version < 4) {
+      const bySpelling = existingByKey.get(card.germanTextKey);
+      if (bySpelling) bySpelling.push(card);
+      else existingByKey.set(card.germanTextKey, [card]);
+    }
+    const remoteId = card.remoteId?.toLowerCase();
+    if (remoteId) {
+      const matches = existingByRemoteId.get(remoteId);
+      if (matches) matches.push(card);
+      else existingByRemoteId.set(remoteId, [card]);
+    }
   }
+  const matchedIds = new Set<number>();
 
   const vocabToPut: VocabularyEntry[] = [];
   const vocabToAdd: Omit<VocabularyEntry, "id">[] = [];
@@ -703,15 +738,30 @@ async function applyImport(
     if (!germanText || !englishTranslation) continue;
 
     const key = foldGermanKey(germanText);
-    const incomingRemoteId = sanitizeRemoteId(row.remoteId);
+    const incomingRemoteId = incomingVocabularyIds.get(row)!;
     const incomingLastModifiedAt = num(row.lastModifiedAt, num(row.timestamp, 0));
     const incomingOriginalId = typeof row.id === "number" ? row.id : undefined;
     const incomingMaxReview = incomingOriginalId !== undefined ? (incomingMaxReviewByVocabId.get(incomingOriginalId) ?? 0) : 0;
     const incomingLastStudiedAt = Math.max(num(row.lastStudiedAt, 0), incomingMaxReview);
 
-    const existing = existingByKey.get(key);
+    const storedId = str(row.remoteId).trim().toLowerCase();
+    const idMatches = existingByRemoteId.get(incomingRemoteId) ?? existingByRemoteId.get(storedId) ?? [];
+    if (idMatches.length > 1) {
+      throw new ImportError("invalid", "Multiple local cards have the same vocabulary identity.");
+    }
+    const idMatch = idMatches[0];
+    const spellingMatches = idMatch || UUID_REGEX.test(storedId) ? [] : existingByKey.get(key)?.filter((card) =>
+      sameVocabularySense(card, { germanText, englishTranslation, article: str(row.article) })
+    ) ?? [];
+    const existing = idMatch ?? (spellingMatches.length === 1 ? spellingMatches[0] : undefined);
 
     if (existing) {
+      if (existing.id !== undefined) {
+        if (matchedIds.has(existing.id)) {
+          throw new ImportError("invalid", "Multiple backup cards match the same vocabulary card.");
+        }
+        matchedIds.add(existing.id);
+      }
       result.vocabularyMerged++;
       const existingMaxReview = existing.id !== undefined ? (existingMaxReviewByVocabId.get(existing.id) ?? 0) : 0;
       const existingLastStudiedAt = Math.max(
@@ -769,7 +819,6 @@ async function applyImport(
         easeFactor: scheduleWinner.easeFactor,
         reviewCount: scheduleWinner.reviewCount,
       };
-      existingByKey.set(key, merged);
       vocabToPut.push(merged);
       if (typeof row.id === "number" && existing.id !== undefined) {
         vocabularyIds.set(row.id, existing.id);

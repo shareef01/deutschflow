@@ -1,0 +1,51 @@
+{
+  "sqlite": "3.46.1",
+  "mode": "host in-memory schema v20",
+  "seed": [
+    10000,
+    100000
+  ],
+  "runs": 25,
+  "queries": {
+    "library_all": {
+      "plan": [
+        "SCAN vocabulary USING INDEX index_vocabulary_timestamp"
+      ],
+      "median_ms": 28.821,
+      "p95_ms": 33.276,
+      "rows": 10000
+    },
+    "latest_review": {
+      "plan": [
+        "SEARCH review_events USING INDEX index_review_events_vocabularyId (vocabularyId=?)"
+      ],
+      "median_ms": 0.007,
+      "p95_ms": 0.037,
+      "rows": 1
+    },
+    "review_uuid_end": {
+      "plan": [
+        "SCAN review_events"
+      ],
+      "median_ms": 6.999,
+      "p95_ms": 8.798,
+      "rows": 1
+    },
+    "review_uuids": {
+      "plan": [
+        "SCAN review_events"
+      ],
+      "median_ms": 39.78,
+      "p95_ms": 44.182,
+      "rows": 100000
+    },
+    "review_uuid_indexed": {
+      "plan": [
+        "SEARCH review_events USING INDEX index_review_events_remoteId (remoteId=?)"
+      ],
+      "median_ms": 0.005,
+      "p95_ms": 0.039,
+      "rows": 1
+    }
+  }
+}
