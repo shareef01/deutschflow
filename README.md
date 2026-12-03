@@ -1,178 +1,78 @@
 # DeutschFlow
 
-**Speak or type German, understand it, and keep the words worth keeping.** A local-first German learning app with a native Android client and an installable web PWA.
+**Speak or type German, understand it, and keep the words worth keeping.** A local-first German learning app with a native Android client and an installable Next.js PWA.
 
 [![Build](https://github.com/shareef01/deutschflow/actions/workflows/build.yml/badge.svg)](https://github.com/shareef01/deutschflow/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/shareef01/deutschflow?label=Android%20APK&color=0b62c4)](https://github.com/shareef01/deutschflow/releases/latest)
 ![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
 ![Next.js PWA](https://img.shields.io/badge/Web-Next.js%20PWA-0b62c4?logo=next.js&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
-  <img src="docs/screenshots/portfolio/transcript-result-desktop-dark.png" width="600" alt="DeutschFlow web: a German sentence with its translation, the words worth keeping, and a grammar spotlight" />
+  <img src="docs/screenshots/portfolio/transcript-result-desktop-dark.png" width="580" alt="DeutschFlow web: German transcript, translation, key vocabulary, and grammar spotlight" />
   &nbsp;
-  <img src="docs/screenshots/android/emulator-api36-transcript.png" width="170" alt="DeutschFlow on Android: the Transcript screen" />
+  <img src="docs/screenshots/android/v1.2.1-transcript.png" width="165" alt="DeutschFlow Android v1.2.1: Transcript screen" />
 </p>
 
----
+## Highlights
 
-## The problem
+- **Transcribe & analyze:** Speak (`de-DE`, `de-AT`, `de-CH`) or type German to get translations, grammar spotlights, and tappable word cards (article, plural, forms, example, pronunciation).
+- **Spaced repetition & library:** Save independent meanings per word and review with SM-2 flashcards, interval previews, XP, streaks, and a 12-week activity heatmap.
+- **Practice & roleplay:** Listen-and-repeat shadowing (honest word-recognition feedback, not a fake accent score) and CEFR-tuned AI roleplay scenarios by voice or text.
+- **Local-first & portable:** Data stays on-device with no analytics or ads. Both clients share one v4 backup format (plain JSON or passphrase-encrypted) and encrypt your Groq API key at rest (Android Keystore / WebCrypto AES-GCM).
 
-Learners who live with German meet far more of it than a course gives them: on a menu, at a station, in a meeting. Most of it is forgotten by evening. DeutschFlow turns those moments into study material. Say or type the sentence, read what it means and why the grammar works, save the words that matter, and let spaced repetition bring them back before they fade.
+## Screenshots
 
-It is deliberately **local-first**. The library, review history and streak live on the device. AI features use the learner's own Groq API key. DeutschFlow includes no analytics or ads.
-
-## The learning loop
-
-```mermaid
-flowchart LR
-  A[Speak or type<br/>a German sentence] --> B[Translate<br/>with grammar notes]
-  B --> C[Tap a word:<br/>article, plural, example]
-  C --> D[Save to<br/>the library]
-  D --> E[Review with<br/>SM-2 flashcards]
-  E -->|due again| E
-  D --> F[Practise aloud:<br/>repetition and roleplay]
-```
-
-## A walkthrough
-
-The web screenshots are produced by [`npm run screenshots`](web/tests/portfolio/capture.portfolio.ts) against the production build. It uses a synthetic library, restored through the app's own backup import, and a stubbed AI reply. No real learner data or API key is involved. Every screen is captured in dark and light themes, on a phone and on a desktop, in [`docs/screenshots/portfolio/`](docs/screenshots/portfolio/).
-
-| | |
-| :-- | :-- |
-| <img src="docs/screenshots/portfolio/transcript-empty-mobile-light.png" width="220" alt="Transcript first use: dialect, Speak/Type switch, microphone" /> | **1. Transcript.** One unmistakable action, the microphone. Typing is one press away and feeds the same pipeline, and the recognition dialect is a tap on the chip above. |
-| <img src="docs/screenshots/portfolio/word-detail-desktop-dark.png" width="420" alt="Library with a word's details: article, plural, example, synonyms" /> | **2. Library.** The German word leads, with its article as quiet grammar beside it and the meaning underneath. Details show the plural, verb forms, an example in context and any saved synonyms, and say so plainly when there are none. |
-| <img src="docs/screenshots/portfolio/study-dashboard-desktop-light.png" width="420" alt="Study dashboard: cards due today, daily goal, retention, activity" /> | **3. Study dashboard.** First what to do today (cards due, one click from a review), then how today is going, then how the library is doing over time. Every figure comes from stored data. |
-| <img src="docs/screenshots/portfolio/flashcard-front-mobile-dark.png" width="190" alt="Flashcard front" /> <img src="docs/screenshots/portfolio/flashcard-back-mobile-dark.png" width="190" alt="Flashcard back with grades and interval previews" /> | **4. Flashcards.** Grades stay locked until the answer is showing, and each grade previews its next interval. Space flips the card and 1–4 grade it from the keyboard. |
-| <img src="docs/screenshots/portfolio/practice-mobile-light.png" width="190" alt="Pronunciation practice: listen, then speak" /> <img src="docs/screenshots/portfolio/roleplay-mobile-dark.png" width="190" alt="Roleplay conversation at a bakery" /> | **5. Practice.** Listen, then speak. The result counts the words the recogniser heard and says outright that this is recognition, not an accent score. Roleplay keeps the scenario and its goals in view, with a one-row voice-or-type composer. |
-| <img src="docs/screenshots/portfolio/settings-mobile-dark.png" width="190" alt="Settings: backup, AI key, progress, speech" /> | **6. Settings.** Encrypted or plain backups, the API key, learner level, recognition dialect and storage durability, plus a confirmed reset. |
-
-Android screenshots are in [`docs/screenshots/android/`](docs/screenshots/android/). They show the Android app on an API 36 emulator at 1080×2400 with a synthetic library.
-
-<p>
-  <img src="docs/screenshots/android/emulator-api36-library.png" width="190" alt="Android Library: article beside each word, meaning and plural below" />
-  <img src="docs/screenshots/android/emulator-api36-word-detail.png" width="190" alt="Android word details: grammar, quoted example, synonyms, Edit and Delete" />
-  <img src="docs/screenshots/android/emulator-api36-study.png" width="190" alt="Android Study dashboard: cards due today, daily goal, retention bar" />
-  <img src="docs/screenshots/android/emulator-api36-roleplay.png" width="190" alt="Android roleplay: scenario, goals, conversation and a one-row voice-or-type composer" />
+<p align="center">
+  <img src="docs/screenshots/android/v1.2.1-library.png" width="175" alt="Android Library" />
+  <img src="docs/screenshots/android/v1.2.1-word-detail.png" width="175" alt="Android Word Detail" />
+  <img src="docs/screenshots/android/v1.2.1-study.png" width="175" alt="Android Study Dashboard" />
+  <img src="docs/screenshots/android/v1.2.1-roleplay.png" width="175" alt="Android Roleplay" />
 </p>
 
-## Architecture
+More Android captures live in [`docs/screenshots/android/`](docs/screenshots/android/) and web dark/light captures in [`docs/screenshots/portfolio/`](docs/screenshots/portfolio/).
 
-Android and web have separate implementations. Their test suites use a shared JSON fixture to verify scheduling, German text handling and AI payload limits.
+## Install & Run
 
-```mermaid
-flowchart TB
-  subgraph Android["Android — Kotlin, Jetpack Compose, Hilt"]
-    AUI[Compose screens<br/>MVVM / UDF] --> AVM[ViewModels]
-    AVM --> AROOM[(Room · SQLite)]
-    AVM --> AKS[Keystore AES-GCM<br/>API key]
-    AVM --> ASR[On-device<br/>SpeechRecognizer]
-  end
+### Android (12+ / API 31+)
 
-  subgraph Web["Web PWA — Next.js, React, TypeScript"]
-    WUI[App Router pages] --> WH[Hooks]
-    WH --> WDB[(IndexedDB · Dexie)]
-    WH --> WV[WebCrypto AES-GCM<br/>non-extractable key]
-    WH --> WSR[Web Speech API<br/>browser-provided]
-    GATE[Password gate<br/>HMAC session cookie] -.-> WUI
-  end
+**Install from GitHub Releases:** Download the signed `deutschflow-v*.apk` and `.sha256` checksum from the [latest release](https://github.com/shareef01/deutschflow/releases/latest). Opening a newer APK over an existing GitHub release upgrades in place and preserves your data.
 
-  CONTRACT[[cross-platform-contract.json<br/>SM-2 · German key folding · tokenisation · AI payload limits]]
-  CONTRACT -. tested by .-> AVM
-  CONTRACT -. tested by .-> WH
-  BACKUP[[One backup format<br/>plain or passphrase-encrypted]]
-  AROOM <-. export / import .-> BACKUP
-  WDB <-. export / import .-> BACKUP
+**Build from source** (JDK 21, Android SDK Platform 37.1):
 
-  AVM -- text only, user's key --> GROQ[(Groq API)]
-  WH -- text only, user's key --> GROQ
+```bash
+./gradlew assembleDebug               # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest lintDebug
+./gradlew connectedDebugAndroidTest   # API 31+ device or emulator
 ```
 
-```text
-app/                Android client (Kotlin, Compose, Room schema v22, minSdk 31)
-web/                Web PWA (Next.js 16, React 19, Tailwind CSS 4, Dexie schema v12)
-  tests/            Vitest unit and contract tests; Playwright e2e, axe and visual suites
-  tests/portfolio/  On-demand screenshot capture with synthetic data
-docs/               Case study, design system, security model, backup format, audits
-tools/              Repository audit: string parity, palette parity, WCAG contrast
-```
-
-## Key decisions and trade-offs
-
-- **Two native clients, not one cross-platform app.** On Android, on-device speech recognition, Keystore-backed encryption and a home-screen widget are first-class. An installable PWA reaches everyone else without an app store. The cost is two codebases, kept in step by a shared behavioural contract rather than shared code.
-- **Local-first storage.** Each client keeps its own study data on the device, with no account or server-side study database. Browser storage can be evicted, so both clients export and import one portable backup format (plain or passphrase-encrypted), and the web app asks the browser for persistent storage.
-- **Bring-your-own AI key.** The client encrypts the key at rest and sends AI requests directly to Groq.
-- **Honest feedback.** Pronunciation practice reports how many words the speech recogniser heard, never a "pronunciation score": recognition returns a transcript, not phonetic data.
-- **Grade only after reveal.** The scheduler never records a guess as recall.
-
-The reasoning, including the problems that shaped it, is in the **[engineering case study](docs/portfolio-case-study.md)**. The visual rules are in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
-
-## Privacy and security
-
-| | Android | Web |
-| :-- | :-- | :-- |
-| Learning data | Room database on the device; excluded from OS cloud backup and device transfer | IndexedDB in the browser |
-| Portability | Manual export/import, plain or passphrase-encrypted | Same format and the same choices |
-| API key | AES-GCM under Android Keystore; never exported | AES-GCM with a non-extractable WebCrypto key; never exported |
-| Speech recognition | Requests the on-device recogniser; with the German offline model installed, audio stays on the phone | Web Speech API, which the browser vendor's service implements (for example Google in Chrome, Apple in Safari); Settings says so |
-| Sent to Groq | Text only: the sentence, word or roleplay turn | Same |
-| Analytics and ads | None | None |
-| Access | — | Password gate: HMAC session tokens, login rate limiting, revocable sessions |
-
-The threat model and deployment checklist are in [`docs/SECURITY.md`](docs/SECURITY.md), and the backup envelope in [`docs/BACKUP_FORMAT.md`](docs/BACKUP_FORMAT.md).
-
-## Verification
-
-[GitHub Actions](.github/workflows/build.yml) runs these checks on pull requests and pushes to `main`.
-
-- **Repository audit** (`python tools/audit_repo.py`): English/German string parity on both clients, Kotlin↔CSS palette parity, and WCAG contrast for every token pairing in both themes.
-- **Android:** unit and contract tests, Android lint and a release build, plus instrumented tests on API 31 (full suite) and API 35/36 (platform smoke), including a Room migration walk.
-- **Web:** ESLint with zero warnings, `tsc`, Vitest and a production build. Playwright covers functional flows, axe-core WCAG 2.1 AA scans of every route, navigation-structure checks at 360, 390, 768 and 1440 px, scroll-region regressions, and compatibility smoke tests in WebKit and Firefox. Pixel baselines in `docs/screenshots/web/` are a local design-review aid, because font rasterisation differs between machines.
-
-## Getting started
-
-For web development, use Node.js 22.13+ on the 22.x line or Node.js 24+. For Android development, use JDK 21 and Android Studio with SDK Platform 37.1. Translation, AI-generated word details and roleplay require a [Groq API key](https://console.groq.com/).
-
-### Web
+### Web PWA (Node.js 22.13+ or 24+)
 
 ```bash
 cd web
 npm ci
-cp .env.example .env.local   # then set SITE_PASSWORD and SESSION_SECRET
-npm run dev                  # http://localhost:3000
+cp .env.example .env.local            # set SITE_PASSWORD and SESSION_SECRET
+npm run dev                           # http://localhost:3000
 ```
 
-On Windows PowerShell, use `Copy-Item .env.example .env.local`. Sign in with your `SITE_PASSWORD`, then add your Groq key under **Settings → AI & Translation**.
+Run checks with `npm run lint && npm run typecheck && npm test` and Playwright E2E/accessibility suites with `npm run test:e2e`. Add a [Groq API key](https://console.groq.com/) in **Settings** on either client to enable AI translations, word lookup, and roleplay.
 
-```bash
-npm run lint && npm run typecheck && npm test   # static checks and unit tests
-npx playwright install chromium firefox webkit
-npm run test:e2e                                 # Playwright builds the app first
-npm run screenshots                              # regenerate docs/screenshots/portfolio
+## Project Layout
+
+```text
+app/    Native Android client (Kotlin, Jetpack Compose, Hilt, Room v22, on-device speech, Glance widget)
+web/    Next.js 16 / React 19 / Tailwind CSS 4 PWA (Dexie v12, WebCrypto, Playwright + axe-core tests)
+docs/   Design system, security model, backup spec, engineering case study, and audit reports
+tools/  Repo checks: string parity, Kotlin↔CSS palette parity, and WCAG AA contrast
 ```
 
-**Deploying to Vercel:** set the project's Root Directory to `web` and configure the environment variables listed in [`docs/SECURITY.md`](docs/SECURITY.md).
+## Privacy, Portability & Verification
 
-The hosted PWA is password-protected. The screenshot walkthrough above shows the app with synthetic data.
+- **On-device storage:** Room on Android (excluded from OS cloud backup) and IndexedDB on web. Only text sent for translation, word lookup, or roleplay goes to Groq using your own key.
+- **Cross-client backups:** Export/import plain or AES-GCM passphrase-encrypted archives between Android and web without API keys; see [`docs/BACKUP_FORMAT.md`](docs/BACKUP_FORMAT.md).
+- **CI:** [GitHub Actions](.github/workflows/build.yml) runs `python3 tools/audit_repo.py`, Android unit/lint/release/instrumented checks (API 31, 35, 36), and web lint/typecheck/unit/Playwright/axe-core suites.
 
-### Android
-
-```bash
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest lintDebug
-./gradlew connectedDebugAndroidTest   # on an API 31+ device or emulator
-```
-
-On Windows, use `.\gradlew.bat` in place of `./gradlew`. Add your Groq key under **Settings** in the app.
-
-## Backup and data portability
-
-Both clients export the whole library (vocabulary, transcripts, review history, XP, streak and the current roleplay) as plain JSON or as a passphrase-encrypted envelope. Each can import what the other wrote. Each client validates a backup before writing anything. Matching words merge metadata and keep the schedule from the latest study event. XP never decreases, and streaks are recomputed. An active roleplay conversation is preserved, and the restore result reports skipped messages. Backups exclude API keys. Details are in [`docs/BACKUP_FORMAT.md`](docs/BACKUP_FORMAT.md).
-
-## Limitations and next steps
-
-- Web speech recognition depends on the browser and is unavailable in Firefox; the app falls back to typing.
-- Practice measures recognition, not pronunciation. A phoneme-level score would need a different engine.
-- Nothing checks the two clients against each other visually yet; the screenshots are a review aid, not a gate.
+Further reading: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) · [`docs/SECURITY.md`](docs/SECURITY.md) · [`docs/portfolio-case-study.md`](docs/portfolio-case-study.md)
 
 ## License
 
