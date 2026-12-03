@@ -125,7 +125,7 @@ Encrypted backups wrap the plaintext JSON representation using standard, authent
 | :--- | :--- | :--- |
 | **Cipher** | `AES-256-GCM` | Authenticated encryption prevents tampering and truncation attacks. |
 | **Key Derivation (KDF)** | `PBKDF2WithHmacSHA256` | Universally supported across Android JCA and WebCrypto. |
-| **KDF Iterations** | `210,000` | Current export work factor. The decryption range of `50,000` to `1,000,000` preserves earlier archives, including exports at `100,000` iterations. See the [security assessment](ANDROID_AUDIT.md#security-ai-and-platform) for the current OWASP comparison. |
+| **KDF Iterations** | `210,000` | Current export work factor. The decryption range of `50,000` to `1,000,000` preserves earlier archives, including exports at `100,000` iterations. See the [security assessment](archive/ANDROID_AUDIT.md#security-ai-and-platform) for the current OWASP comparison. |
 | **Salt Length** | 16 bytes (128 bits) | Cryptographically secure random bytes generated per export. |
 | **IV / Nonce Length** | 12 bytes (96 bits) | Standard GCM nonce length; fresh random nonce generated per export. |
 | **Authentication Tag** | 128 bits (16 bytes) | Standard full-strength GCM tag appended to ciphertext. |

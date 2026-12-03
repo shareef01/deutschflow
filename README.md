@@ -30,8 +30,6 @@
   <img src="docs/screenshots/android/v1.2.1-roleplay.png" width="175" alt="Android Roleplay" />
 </p>
 
-More Android captures live in [`docs/screenshots/android/`](docs/screenshots/android/) and web dark/light captures in [`docs/screenshots/portfolio/`](docs/screenshots/portfolio/).
-
 ## Install & Run
 
 ### Android (12+ / API 31+)

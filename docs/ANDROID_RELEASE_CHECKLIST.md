@@ -34,4 +34,4 @@ Android distribution uses GitHub Releases. Follow the existing release format wi
 - [ ] Record optimized startup and frame measurements on representative hardware. Confirm the large-data improvements with end-to-end traces, including Android memory pressure and notification scheduling.
 - [ ] Attach the candidate evidence and resolve or explicitly accept each remaining P1 item. Publish only after owner authorization.
 
-See [ANDROID_TEST_REPORT.md](ANDROID_TEST_REPORT.md) for checks run during this audit and [ANDROID_AUDIT.md](ANDROID_AUDIT.md) for open risks.
+See [ANDROID_TEST_REPORT.md](ANDROID_TEST_REPORT.md) for checks run during this audit and [ANDROID_AUDIT.md](archive/ANDROID_AUDIT.md) for open risks.

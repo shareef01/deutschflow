@@ -38,7 +38,7 @@ Linux x86_64 on an AMD Ryzen 7 4800H host, JDK 21, Gradle wrapper 9.9.2, Android
 
 Installed the original v20 debug APK with an isolated synthetic database. Replaced that APK in place with the candidate. SQLite subsequently reported schema 21, the new index, three vocabulary rows, one transcript and one review. The review retained its original vocabulary ID and `GOOD` rating. The test did not use an existing learner library.
 
-Captured and visually checked 20 screenshots in [the Android audit gallery](screenshots/android/audit-2026-12-02). The set covers Transcript, Library, History, Word Details, Study Dashboard, both flashcard faces, Practice, Roleplay and Settings in light and dark themes. It uses synthetic data and a no-key Roleplay state. UI Automator exposed only the visible flashcard face in each theme. The front included the playback control and the back excluded it. The system TTS logs showed a successful bind to the installed engine. Headless emulator output cannot establish audible playback quality.
+Captured and visually checked 20 screenshots in the `audit-2026-12-02` Android audit gallery (later pruned from the repo after being superseded by `v1.2.1` captures). The set covers Transcript, Library, History, Word Details, Study Dashboard, both flashcard faces, Practice, Roleplay and Settings in light and dark themes. It uses synthetic data and a no-key Roleplay state. UI Automator exposed only the visible flashcard face in each theme. The front included the playback control and the back excluded it. The system TTS logs showed a successful bind to the installed engine. Headless emulator output cannot establish audible playback quality.
 
 Installed the R8-minified benchmark APK on a fresh API 37 emulator. The app opened Transcript, saved `Fahrrad` from the manual entry dialog, displayed its answer in Study, accepted a Good review and reached the completion screen. Practice, the no-key Roleplay state and Settings opened afterward. This exercised release-equivalent resources, navigation and Room writes. The signed release package was built separately.
 
@@ -55,7 +55,7 @@ The host-only SQL probe instantiated the actual Room v20 DDL and indexes in SQLi
 | Look up a late review UUID in v20 | 6.999 ms | 8.798 ms | Full review table scan |
 | Look up that UUID with the v21 index | 0.005 ms | 0.039 ms | Review UUID index lookup |
 
-The measurements justify the UUID index and do not establish end-to-end backup throughput. No pagination or Compose optimization was justified by this isolated test. Raw query plans and timing summaries are in [android-sqlite-2026-12-02.json](measurements/android-sqlite-2026-12-02.json).
+The measurements justify the UUID index and do not establish end-to-end backup throughput. No pagination or Compose optimization was justified by this isolated test. Raw query plans and timing summaries are in [android-sqlite-2026-12-02.json](archive/measurements/android-sqlite-2026-12-02.json).
 
 ## Emulator startup
 
@@ -66,7 +66,7 @@ Ran `tools/measure_android_startup.py --serial emulator-5560 --runs 5` for each 
 | R8 and resource-shrunk benchmark | 2,595 · 2,830 · 3,498 · 2,569 · 2,622 | 2,622 ms |
 | Debug | 4,442 · 3,470 · 3,528 · 2,886 · 2,928 | 3,470 ms |
 
-Raw samples are in [optimized startup](measurements/android-startup-optimized-2026-12-02.json) and [debug startup](measurements/android-startup-debug-2026-12-02.json). Warm launch, frame timing, energy, peak heap and end-to-end backup throughput were not measured in this audit.
+Raw samples are in [optimized startup](archive/measurements/android-startup-optimized-2026-12-02.json) and [debug startup](archive/measurements/android-startup-debug-2026-12-02.json). Warm launch, frame timing, energy, peak heap and end-to-end backup throughput were not measured in this audit.
 
 ## Release artifacts
 
