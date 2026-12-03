@@ -71,7 +71,10 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TranscriptScreen(viewModel: TranscriptViewModel = hiltViewModel()) {
+fun TranscriptScreen(
+    viewModel: TranscriptViewModel = hiltViewModel(),
+    onOpenAppSettings: () -> Unit = {}
+) {
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
     val finalText by viewModel.finalText.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
@@ -82,6 +85,7 @@ fun TranscriptScreen(viewModel: TranscriptViewModel = hiltViewModel()) {
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
     val aiError by viewModel.aiError.collectAsStateWithLifecycle()
+    val aiErrorNeedsSettings by viewModel.aiErrorNeedsSettings.collectAsStateWithLifecycle()
     val wordDetails by viewModel.wordDetails.collectAsStateWithLifecycle()
     val wordDetailsFor by viewModel.wordDetailsFor.collectAsStateWithLifecycle()
     val wordDetailError by viewModel.wordDetailError.collectAsStateWithLifecycle()
@@ -156,6 +160,7 @@ fun TranscriptScreen(viewModel: TranscriptViewModel = hiltViewModel()) {
             grammarNotes = grammarNotes,
             loadingWord = interrogatingWord,
             errorState = errorState ?: aiError ?: ttsError,
+            errorNeedsAppSettings = errorState == null && aiError != null && aiErrorNeedsSettings,
             rmsAmplitude = amplitude,
             dialect = selectedDialect,
             isFirstRun = isFirstRun,
@@ -170,6 +175,7 @@ fun TranscriptScreen(viewModel: TranscriptViewModel = hiltViewModel()) {
                     )
                 )
             },
+            onOpenAppSettings = onOpenAppSettings,
             onStartListening = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     viewModel.startListening()
@@ -197,6 +203,7 @@ fun TranscriptScreen(viewModel: TranscriptViewModel = hiltViewModel()) {
             details = wordDetails,
             tappedWord = wordDetailsFor,
             onDismiss = { viewModel.dismissWordDetails() },
+            onSpeak = { viewModel.speak(it) },
             onSave = { details ->
                 viewModel.dismissWordDetails()
                 viewModel.saveWord(details)
@@ -217,6 +224,7 @@ private fun TranscriptContent(
     grammarNotes: List<GrammarNote>,
     loadingWord: String?,
     errorState: String?,
+    errorNeedsAppSettings: Boolean,
     rmsAmplitude: State<Float>,
     dialect: String,
     isFirstRun: Boolean,
@@ -224,6 +232,7 @@ private fun TranscriptContent(
     onSelectDialect: (String) -> Unit,
     permissionDenied: Boolean,
     onOpenSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     onStartListening: () -> Unit,
     onStopListening: () -> Unit,
     onWordClick: (String) -> Unit,
@@ -300,13 +309,23 @@ private fun TranscriptContent(
                     // Error or Permission Banner
                     ErrorBanner(
                         message = errorState,
-                        action = if (permissionDenied) {
-                            {
-                                TextButton(onClick = onOpenSettings) {
-                                    Text(stringResource(R.string.action_open_settings))
+                        action = when {
+                            permissionDenied -> {
+                                {
+                                    TextButton(onClick = onOpenSettings) {
+                                        Text(stringResource(R.string.action_open_settings))
+                                    }
                                 }
                             }
-                        } else null
+                            errorNeedsAppSettings -> {
+                                {
+                                    TextButton(onClick = onOpenAppSettings) {
+                                        Text(stringResource(R.string.action_open_settings))
+                                    }
+                                }
+                            }
+                            else -> null
+                        }
                     )
 
                     if (isIdle) {
@@ -609,7 +628,7 @@ private fun SpeakControls(
                     .background(
                         if (isListening) {
                             Brush.linearGradient(
-                                listOf(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.errorContainer)
+                                listOf(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.error)
                             )
                         } else {
                             Brush.linearGradient(listOf(AppTheme.colors.azureGlow, primaryColor))
@@ -636,10 +655,11 @@ private fun SpeakControls(
                     },
                 contentAlignment = Alignment.Center
             ) {
+                val iconTint = if (isListening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
                 if (isBusy) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = iconTint,
                         strokeWidth = 2.5.dp
                     )
                 } else {
@@ -647,7 +667,7 @@ private fun SpeakControls(
                         imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
                         contentDescription = null,
                         modifier = Modifier.size(RecordIconSize),
-                        tint = MaterialTheme.colorScheme.onPrimary
+                        tint = iconTint
                     )
                 }
             }
@@ -659,7 +679,9 @@ private fun SpeakControls(
                 if (isListening) R.string.transcript_stop else R.string.transcript_idle_hint
             ),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = Spacing.md)
         )
     }
     if (compact) {
@@ -828,7 +850,9 @@ private fun LanguageIndicator(dialect: String, onSelect: (String) -> Unit) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 open = true
             },
-            modifier = Modifier.semantics { contentDescription = label }
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = label }
         ) {
             Row(
                 modifier = Modifier.padding(

@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -178,9 +179,7 @@ private fun TodayCard(
             // The quieter button: nothing is owed, so nothing should shout.
             else -> GlassButton(
                 onClick = onStartReview,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ActionButtonHeight)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = stringResource(R.string.dashboard_practice_anyway),
@@ -213,6 +212,7 @@ private fun DailyGoalCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val largeText = LocalDensity.current.fontScale > 1.3f
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(88.dp)) {
                 val progressPercent = (progress * 100).toInt()
                 val goalDescription = stringResource(
@@ -245,13 +245,17 @@ private fun DailyGoalCard(
                     Text(
                         text = xp.toString(),
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
-                    Text(
-                        text = stringResource(R.string.dashboard_xp_of_goal, goal.toInt()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (!largeText) {
+                        Text(
+                            text = stringResource(R.string.dashboard_xp_of_goal, goal.toInt()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -260,6 +264,13 @@ private fun DailyGoalCard(
             Column(modifier = Modifier.weight(1f)) {
                 SectionLabel(stringResource(R.string.dashboard_daily_goal))
                 Spacer(modifier = Modifier.height(Spacing.xs))
+                if (largeText) {
+                    Text(
+                        text = "$xp ${stringResource(R.string.dashboard_xp_of_goal, goal.toInt())}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     text = if (progress >= 1f) stringResource(R.string.dashboard_goal_achieved)
                     else stringResource(R.string.dashboard_xp_remaining, (goal - xp).toInt()),
@@ -335,38 +346,80 @@ private fun MasteryBreakdownCard(stats: MasteryStats) {
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            segments.forEach { (label, count, color) ->
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {}
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+        if (LocalDensity.current.fontScale >= 1.5f) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                segments.forEach { (label, count, color) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                            )
+                            Spacer(modifier = Modifier.width(Spacing.sm))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(Spacing.sm))
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = count.toString(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Spacer(modifier = Modifier.height(Spacing.xs))
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                segments.forEach { (label, count, color) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics(mergeDescendants = true) {}
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Text(
+                            text = count.toString(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
@@ -405,34 +458,42 @@ private fun ActivityHeatmapCard(logs: List<com.aus.deutschflow.data.local.entiti
         val heatmapDescription = stringResource(
             R.string.dashboard_heatmap_a11y, activeDays, daysToShow
         )
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(110.dp)
-                .semantics {
-                    contentDescription = heatmapDescription
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val spacingDp = 4.dp
+            val maxCellDp = 24.dp
+            val cellDp = ((maxWidth - spacingDp * (weeksToShow - 1)) / weeksToShow).coerceAtMost(maxCellDp)
+            val gridHeight = cellDp * 7 + spacingDp * 6
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(gridHeight)
+                    .semantics {
+                        contentDescription = heatmapDescription
+                    }
+            ) {
+                val cellSize = cellDp.toPx()
+                val spacing = spacingDp.toPx()
+                val totalGridWidth = weeksToShow * cellSize + (weeksToShow - 1) * spacing
+                val startX = ((size.width - totalGridWidth) / 2f).coerceAtLeast(0f)
+                for (i in 0 until daysToShow) {
+                    val date = today.minusDays((daysToShow - 1 - i).toLong())
+                    val xp = activityMap[date.toString()] ?: 0
+                    val col = i / 7
+                    val row = i % 7
+                    val color = when {
+                        xp >= 100 -> activeColor
+                        xp >= 50 -> activeColor.copy(alpha = 0.75f)
+                        xp >= 20 -> activeColor.copy(alpha = 0.45f)
+                        xp > 0 -> activeColor.copy(alpha = 0.25f)
+                        else -> emptyColor
+                    }
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(startX + col * (cellSize + spacing), row * (cellSize + spacing)),
+                        size = Size(cellSize, cellSize),
+                        cornerRadius = CornerRadius(3.dp.toPx())
+                    )
                 }
-        ) {
-            val cellSize = 11.dp.toPx()
-            val spacing = 3.5.dp.toPx()
-            for (i in 0 until daysToShow) {
-                val date = today.minusDays((daysToShow - 1 - i).toLong())
-                val xp = activityMap[date.toString()] ?: 0
-                val col = i / 7
-                val row = i % 7
-                val color = when {
-                    xp >= 100 -> activeColor
-                    xp >= 50 -> activeColor.copy(alpha = 0.75f)
-                    xp >= 20 -> activeColor.copy(alpha = 0.45f)
-                    xp > 0 -> activeColor.copy(alpha = 0.25f)
-                    else -> emptyColor
-                }
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(col * (cellSize + spacing), row * (cellSize + spacing)),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = CornerRadius(2.dp.toPx())
-                )
             }
         }
 

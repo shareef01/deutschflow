@@ -4,8 +4,10 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
@@ -22,13 +24,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aus.deutschflow.R
 import com.aus.deutschflow.service.ReviewQuality
@@ -190,16 +192,20 @@ private fun StudySessionContent(
     // Celebratory Session Complete View
     if (studyList.isEmpty()) {
         val reviewedTotal = sessionReviewedCount.coerceAtLeast(initialSessionSize)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(Spacing.lg),
-            contentAlignment = Alignment.Center
-        ) {
-            GlassmorphicCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(Spacing.xl)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val minHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = minHeight)
+                    .padding(Spacing.lg),
+                contentAlignment = Alignment.Center
             ) {
+                GlassmorphicCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(Spacing.xl)
+                ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
@@ -264,6 +270,7 @@ private fun StudySessionContent(
                     )
                 }
             }
+            }
         }
         return
     }
@@ -315,17 +322,8 @@ private fun StudySessionContent(
         }
 
         // Progress & Context Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.study_session),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        val largeText = LocalDensity.current.fontScale > 1.3f
+        val progressMeta: @Composable () -> Unit = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -348,6 +346,35 @@ private fun StudySessionContent(
                         modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp)
                     )
                 }
+            }
+        }
+        if (largeText) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                Text(
+                    text = stringResource(R.string.study_session),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                progressMeta()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.study_session),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.width(Spacing.sm))
+                progressMeta()
             }
         }
 
@@ -389,10 +416,11 @@ private fun StudySessionContent(
                 .padding(vertical = Spacing.sm),
             contentAlignment = Alignment.Center
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 280.dp, max = 420.dp)
+                    .fillMaxHeight()
+                    .heightIn(min = 200.dp)
                     .graphicsLayer {
                         rotationY = rotation
                         cameraDistance = 16f * density
@@ -410,31 +438,80 @@ private fun StudySessionContent(
                         viewModel.flipCard()
                     }
             ) {
+                val cardMinHeight = if (constraints.hasBoundedHeight) maxHeight else 200.dp
                 if (!showBack) {
-                    // Card Front: German Word & Article
-                    Box(
+                    // Card Front: German Word & Article (scrollable at large text sizes)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.lg),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = cardMinHeight)
+                            .padding(Spacing.lg)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxWidth()
+                        if (currentItem.article != "none" && currentItem.article.isNotBlank()) {
+                            ArticleBadge(article = currentItem.article)
+                            Spacer(modifier = Modifier.height(Spacing.sm))
+                        }
+                        Text(
+                            text = currentItem.germanText,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.speak(currentItem.germanText)
+                            },
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            if (currentItem.article != "none" && currentItem.article.isNotBlank()) {
-                                ArticleBadge(article = currentItem.article)
-                                Spacer(modifier = Modifier.height(Spacing.sm))
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = stringResource(R.string.action_speak),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Text(
+                            text = stringResource(R.string.study_tap_to_flip),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    // Card Back: English Translation, German Reminder & Context
+                    val germanReminder = currentItem.displayArticle()
+                        ?.let { "$it ${currentItem.germanText}" }
+                        ?: currentItem.germanText
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = cardMinHeight)
+                            .padding(Spacing.lg)
+                            .graphicsLayer {
+                                rotationY = 180f
                             }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
                             Text(
-                                text = currentItem.germanText,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
+                                text = germanReminder,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(Spacing.md))
                             IconButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -446,85 +523,63 @@ private fun StudySessionContent(
                                     Icons.AutoMirrored.Filled.VolumeUp,
                                     contentDescription = stringResource(R.string.action_speak),
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(Spacing.xs))
-                            Text(
-                                text = stringResource(R.string.study_tap_to_flip),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-                    }
-                } else {
-                    // Card Back: English Translation & Context
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.lg)
-                            .graphicsLayer {
-                                rotationY = 180f
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(R.string.library_field_translation).uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(Spacing.xs))
-                            Text(
-                                text = currentItem.englishTranslation,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-                            if (currentItem.plural.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(Spacing.sm))
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.word_sheet_plural, currentItem.plural),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
-                                    )
-                                }
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Text(
+                            text = stringResource(R.string.library_field_translation).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Text(
+                            text = currentItem.englishTranslation,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        if (currentItem.plural.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(Spacing.sm))
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.word_sheet_plural, currentItem.plural),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+                                )
                             }
-                            if (currentItem.exampleSentence.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(Spacing.md))
-                                Surface(
-                                    color = AppTheme.colors.glassFillRaised,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                                    modifier = Modifier.fillMaxWidth(0.92f)
-                                ) {
-                                    Text(
-                                        text = "„${currentItem.exampleSentence}“",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                                    )
-                                }
-                            }
+                        }
+                        if (currentItem.exampleSentence.isNotBlank()) {
                             Spacer(modifier = Modifier.height(Spacing.md))
-                            Text(
-                                text = stringResource(R.string.study_tap_to_flip),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Surface(
+                                color = AppTheme.colors.glassFillRaised,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth(0.92f)
+                            ) {
+                                Text(
+                                    text = "„${currentItem.exampleSentence}“",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                                )
+                            }
                         }
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        Text(
+                            text = stringResource(R.string.study_tap_to_flip),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
@@ -622,21 +677,18 @@ private fun ArticleBadge(article: String, modifier: Modifier = Modifier) {
     val norm = article.lowercase().trim()
     val (bgColor, textColor, borderColor) = when (norm) {
         "der" -> Triple(
-            AppTheme.colors.azureDeep.copy(alpha = 0.15f),
-            AppTheme.colors.azureGlow,
-            AppTheme.colors.azureDeep.copy(alpha = 0.35f)
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         )
-        // The theme's error red, which DESIGN_SYSTEM.md assigns to "die". A raw rose
-        // (#FB7185) was the same in both themes, so on the light card it was under
-        // 2.7:1 - short of the 4.5:1 the badge's small text needs.
         "die" -> Triple(
-            MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
-            MaterialTheme.colorScheme.error,
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
             MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
         )
         "das" -> Triple(
-            AppTheme.colors.tertiaryGreen.copy(alpha = 0.15f),
-            AppTheme.colors.tertiaryGreen,
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
             AppTheme.colors.tertiaryGreen.copy(alpha = 0.35f)
         )
         else -> Triple(
@@ -696,8 +748,8 @@ private fun StudyFeedbackButton(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2
                 )

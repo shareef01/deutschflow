@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -83,7 +85,8 @@ fun ErrorBanner(
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically()
     ) {
-        Row(
+        val stackAction = action != null && LocalDensity.current.fontScale >= 1.5f
+        Column(
             modifier = modifier
                 .padding(bottom = 16.dp)
                 .fillMaxWidth()
@@ -97,28 +100,42 @@ fun ErrorBanner(
                     MaterialTheme.colorScheme.errorContainer,
                     MaterialTheme.shapes.small
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                // On its own container colour and left-aligned, at body weight. It is
-                // a condition to read once, not an alarm: bold error red centred over
-                // three lines dominated every screen it appeared on.
-                text = lastMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-
-            if (action != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(modifier = Modifier.width(8.dp))
-                action()
+                Text(
+                    // On its own container colour and left-aligned, at body weight. It is
+                    // a condition to read once, not an alarm: bold error red centred over
+                    // three lines dominated every screen it appeared on.
+                    // weight(1f) keeps a multi-line message from pushing the action button off-screen.
+                    text = lastMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (action != null && !stackAction) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    action()
+                }
+            }
+            if (action != null && stackAction) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
+                ) {
+                    action()
+                }
             }
         }
     }

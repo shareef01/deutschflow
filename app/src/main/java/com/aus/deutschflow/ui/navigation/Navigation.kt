@@ -22,6 +22,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -157,13 +158,9 @@ fun MainNavigation(
                     containerColor = MaterialTheme.colorScheme.background,
                     tonalElevation = 0.dp
                 ) {
-                    // Five labels stop fitting on a phone somewhere around 1.3x, and
-                    // Material clips them rather than eliding - measured at 2x, three
-                    // of the five read "Transc", "Histor" and "Practi". A truncated
-                    // word carries less than the icon it sits under, so past that
-                    // point the bar drops to icons alone. Nothing is lost to a screen
-                    // reader: every icon already names its destination.
-                    val labelsFit = LocalDensity.current.fontScale <= 1.3f
+                    // Four destinations fit cleanly up to 1.6x; keep labels with ellipsis
+                    // rather than dropping all text prematurely for low-vision users.
+                    val labelsFit = LocalDensity.current.fontScale <= 1.6f
 
                     navItems.forEach { screen ->
                         val isSelected = currentRoute == screen.route
@@ -174,7 +171,8 @@ fun MainNavigation(
                                     Text(
                                         text = stringResource(screen.title),
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             } else null,
@@ -231,7 +229,9 @@ fun MainNavigation(
                                 Text(
                                     text = stringResource(screen.title),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             selected = isSelected,
@@ -242,7 +242,9 @@ fun MainNavigation(
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
                             )
                         )
                     }
@@ -261,7 +263,12 @@ fun MainNavigation(
                     fadeOut(animationSpec = tween(navExit))
                 }
             ) {
-                composable(Screen.Transcript.route) { TranscriptScreen(hiltViewModel()) }
+                composable(Screen.Transcript.route) {
+                    TranscriptScreen(
+                        viewModel = hiltViewModel(),
+                        onOpenAppSettings = { navigateToDetail(navController, Screen.Settings) }
+                    )
+                }
                 composable(Screen.Vocabulary.route) {
                     LibraryScreen(
                         windowSizeClass = windowSizeClass,
@@ -282,7 +289,11 @@ fun MainNavigation(
                     // parameter reached the plain NewInstanceFactory and threw
                     // "Cannot create an instance of RoleplayViewModel" - crashing the
                     // tab on every open since the roleplay pane was added.
-                    PracticeScreen(hiltViewModel(), hiltViewModel())
+                    PracticeScreen(
+                        viewModel = hiltViewModel(),
+                        roleplayViewModel = hiltViewModel(),
+                        onOpenAppSettings = { navigateToDetail(navController, Screen.Settings) }
+                    )
                 }
                 composable(Screen.Settings.route) { SettingsScreen(hiltViewModel()) }
             }

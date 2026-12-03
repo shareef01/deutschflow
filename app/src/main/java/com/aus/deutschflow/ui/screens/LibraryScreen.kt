@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +30,7 @@ fun LibraryScreen(
     onWordOpened: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var isWordDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     // A word asked for from outside lives on the Words pane, not the transcripts one.
     LaunchedEffect(openWordId) {
@@ -40,17 +42,26 @@ fun LibraryScreen(
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(modifier = Modifier.height(Spacing.xs))
-        SegmentedTabs(
-            selectedIndex = selectedTab,
-            tabs = tabLabels,
-            onTabSelected = { selectedTab = it }
-        )
-        Spacer(modifier = Modifier.height(Spacing.xs))
+        // Hide the Words/Transcripts switcher while a compact word-detail drill-down is open
+        // so peer tabs do not sit awkwardly above "Back to library".
+        if (!(selectedTab == 0 && isWordDetailOpen)) {
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            SegmentedTabs(
+                selectedIndex = selectedTab,
+                tabs = tabLabels,
+                onTabSelected = { selectedTab = it }
+            )
+            Spacer(modifier = Modifier.height(Spacing.xs))
+        }
 
         Box(modifier = Modifier.weight(1f)) {
             if (selectedTab == 0) {
-                VocabularyScreen(windowSizeClass, openWordId = openWordId, onWordOpened = onWordOpened)
+                VocabularyScreen(
+                    windowSizeClass = windowSizeClass,
+                    openWordId = openWordId,
+                    onWordOpened = onWordOpened,
+                    onDetailVisibilityChange = { isWordDetailOpen = it }
+                )
             } else {
                 HistoryScreen(onStartTranscript = onStartTranscript)
             }

@@ -22,10 +22,12 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -34,6 +36,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -73,20 +77,20 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         if (granted) viewModel.testNotification() else viewModel.onNotificationPermissionDenied()
     }
 
-    var apiKeyInput by remember(hasApiKey) { mutableStateOf("") }
+    var apiKeyInput by rememberSaveable(hasApiKey) { mutableStateOf("") }
     // Cleared once the key is stored, not on the tap: a save the Keystore refuses
     // leaves what the user typed in place to try again. See SettingsViewModel.apiKeySaved.
     LaunchedEffect(viewModel) {
         viewModel.apiKeySaved.collect { apiKeyInput = "" }
     }
-    var isApiKeyVisible by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showExportPassphraseDialog by remember { mutableStateOf(false) }
-    var showImportPassphraseDialog by remember { mutableStateOf(false) }
-    var exportPassphrase by remember { mutableStateOf("") }
-    var importPassphrase by remember { mutableStateOf("") }
-    var pendingExportUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var isApiKeyVisible by rememberSaveable { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showExportPassphraseDialog by rememberSaveable { mutableStateOf(false) }
+    var showImportPassphraseDialog by rememberSaveable { mutableStateOf(false) }
+    var exportPassphrase by rememberSaveable { mutableStateOf("") }
+    var importPassphrase by rememberSaveable { mutableStateOf("") }
+    var pendingExportUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
+    var pendingImportUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -129,21 +133,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         stringResource(R.string.settings_cefr_c1) to "C1+"
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md)
-    ) {
-        // Outcomes from save/wipe/sync arrive as resource ids on the ViewModel. They
-        // used to be reported to nobody: a Keystore that refused to encrypt said
-        // "not saved" to an empty screen, and a wiped library confirmed nothing. A
-        // dismissible banner rather than a snackbar, so a failure stays until read.
+    val stackWideControls = LocalDensity.current.fontScale >= 1.5f
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Pinned above the scrolling content so outcomes from actions at the bottom
+        // (import/export backup, daily reminder, wipe) are immediately visible.
         val currentMessage = message
         if (currentMessage != null) {
             GlassmorphicCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,26 +173,23 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
         }
 
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+    ) {
         // Section 2: AI Configuration
         SettingsSectionHeader(stringResource(R.string.settings_section_ai))
         GlassmorphicCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(Spacing.lg)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_api_key_label),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
+            val apiKeyBadge: @Composable () -> Unit = {
                 Surface(
-                    color = if (hasApiKey) AppTheme.colors.tertiaryGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    color = if (hasApiKey) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = CircleShape
                 ) {
                     Row(
@@ -202,7 +199,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         Icon(
                             imageVector = if (hasApiKey) Icons.Default.Lock else Icons.Default.Key,
                             contentDescription = null,
-                            tint = if (hasApiKey) AppTheme.colors.tertiaryGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (hasApiKey) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -210,9 +207,35 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             text = if (hasApiKey) stringResource(R.string.settings_api_key_active) else stringResource(R.string.settings_api_key_not_set),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (hasApiKey) AppTheme.colors.tertiaryGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (hasApiKey) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+            if (stackWideControls) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        text = stringResource(R.string.settings_api_key_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    apiKeyBadge()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_api_key_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    apiKeyBadge()
                 }
             }
 
@@ -303,6 +326,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(MaterialTheme.shapes.small)
                         .selectable(
                             selected = (selectedCefrLevel == code),
@@ -388,6 +412,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(MaterialTheme.shapes.small)
                         .selectable(
                             selected = (selectedDialect == code),
@@ -415,32 +440,70 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
         }
 
-        // Section 4: Learning Progress Overview
+        // Section 4: Learning Progress & Notifications
         SettingsSectionHeader(stringResource(R.string.settings_section_learning))
         GlassmorphicCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(Spacing.lg)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                StatGridItem(Modifier.weight(1f), stringResource(R.string.settings_stat_vocabulary), totalVocab.toString())
-                StatGridItem(Modifier.weight(1f), stringResource(R.string.settings_stat_sessions), totalTranscripts.toString())
+            val streak = userStats?.currentStreak() ?: 0
+            if (stackWideControls) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    StatGridItem(Modifier.fillMaxWidth(), stringResource(R.string.settings_stat_vocabulary), totalVocab.toString())
+                    StatGridItem(Modifier.fillMaxWidth(), stringResource(R.string.settings_stat_sessions), totalTranscripts.toString())
+                    StatGridItem(Modifier.fillMaxWidth(), stringResource(R.string.settings_stat_xp), (userStats?.xp ?: 0).toString())
+                    StatGridItem(
+                        Modifier.fillMaxWidth(),
+                        stringResource(R.string.settings_stat_streak),
+                        pluralStringResource(R.plurals.settings_stat_streak_days, streak, streak)
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    StatGridItem(Modifier.weight(1f), stringResource(R.string.settings_stat_vocabulary), totalVocab.toString())
+                    StatGridItem(Modifier.weight(1f), stringResource(R.string.settings_stat_sessions), totalTranscripts.toString())
+                }
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    StatGridItem(Modifier.weight(1f), stringResource(R.string.settings_stat_xp), (userStats?.xp ?: 0).toString())
+                    StatGridItem(
+                        Modifier.weight(1f),
+                        stringResource(R.string.settings_stat_streak),
+                        pluralStringResource(R.plurals.settings_stat_streak_days, streak, streak)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(Spacing.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                StatGridItem(Modifier.weight(1f), stringResource(R.string.settings_stat_xp), (userStats?.xp ?: 0).toString())
-                val streak = userStats?.currentStreak() ?: 0
-                StatGridItem(
-                    Modifier.weight(1f),
-                    stringResource(R.string.settings_stat_streak),
-                    pluralStringResource(R.plurals.settings_stat_streak_days, streak, streak)
-                )
-            }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
+            SecondaryActionButton(
+                text = stringResource(R.string.settings_test_notification),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.testNotification()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         // Section 5: Backup & Recovery
@@ -455,10 +518,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(Spacing.md))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
+            val exportButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 PrimaryActionButton(
                     text = stringResource(R.string.settings_export_backup),
                     icon = {
@@ -473,9 +533,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
                         exportLauncher.launch("deutschflow-backup-$timestamp.json")
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = buttonModifier
                 )
-
+            }
+            val importButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 SecondaryActionButton(
                     text = stringResource(R.string.settings_import_backup),
                     icon = {
@@ -489,56 +550,38 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         importLauncher.launch(arrayOf("application/json", "*/*"))
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = buttonModifier
                 )
+            }
+            if (stackWideControls) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    exportButton(Modifier.fillMaxWidth())
+                    importButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    exportButton(Modifier.weight(1f))
+                    importButton(Modifier.weight(1f))
+                }
             }
         }
 
-        // Section 6: Data & Diagnostics
+        // Section 6: Data Management
         SettingsSectionHeader(stringResource(R.string.settings_section_data))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            // What the removed "Cloud Sync & Account" section was actually for.
-            // The sign-in it offered authenticated against a stub and uploaded
-            // nothing; this sentence was the only true thing on the card, and it
-            // belongs next to the data it describes.
             Text(
                 text = stringResource(R.string.settings_storage_local),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            SecondaryActionButton(
-                text = stringResource(R.string.settings_test_notification),
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    // Contextual, and only here. POST_NOTIFICATIONS is declared in the
-                    // manifest and read before posting, but nothing ever asked for it, so
-                    // on API 33+ a fresh install never holds the grant: the daily-word
-                    // worker's post was silently dropped and this button could only
-                    // report "notifications off". Asking at the moment the user asks for a
-                    // notification is also the moment the answer is obvious to them - the
-                    // same reasoning MainActivity gives for not demanding it on first
-                    // launch.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                        PackageManager.PERMISSION_GRANTED
-                    ) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        viewModel.testNotification()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
             )
 
             DestructiveActionButton(
@@ -574,7 +617,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             Text(
                 text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                color = AppTheme.colors.onSurfaceMuted
             )
             // Play requires the policy to be reachable from inside the app, not only
             // from the store listing. It is the public /privacy page of the web client.
@@ -585,6 +628,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         Spacer(modifier = Modifier.height(Spacing.md))
+    }
     }
 
     if (showDeleteConfirm) {
@@ -600,7 +644,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         viewModel.clearAllProgress()
                         showDeleteConfirm = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
                     Text(stringResource(R.string.settings_wipe_confirm))
                 }
@@ -690,6 +737,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             },
             confirmButton = {
                 Button(
+                    enabled = importPassphrase.isNotBlank(),
                     onClick = {
                         val uri = pendingImportUri
                         val pass = importPassphrase
@@ -726,7 +774,9 @@ private fun SettingsSectionHeader(title: String) {
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
         letterSpacing = UppercaseLabelTracking,
-        modifier = Modifier.padding(start = Spacing.xs, top = Spacing.xs)
+        modifier = Modifier
+            .padding(start = Spacing.xs, top = Spacing.xs)
+            .semantics { heading() }
     )
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aus.deutschflow.R
+import com.aus.deutschflow.ui.components.ErrorBanner
 import com.aus.deutschflow.ui.components.GlassmorphicCard
 import com.aus.deutschflow.ui.components.OnLeavingScreen
 import com.aus.deutschflow.ui.components.PrimaryActionButton
@@ -52,7 +54,8 @@ import com.aus.deutschflow.util.recordAudioPermissionState
 @Composable
 fun PracticeScreen(
     viewModel: PracticeViewModel = hiltViewModel(),
-    roleplayViewModel: RoleplayViewModel = hiltViewModel()
+    roleplayViewModel: RoleplayViewModel = hiltViewModel(),
+    onOpenAppSettings: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabLabels = listOf(
@@ -73,7 +76,10 @@ fun PracticeScreen(
             if (selectedTab == 0) {
                 ShadowingMode(viewModel)
             } else {
-                RoleplayScreen(viewModel = roleplayViewModel)
+                RoleplayScreen(
+                    viewModel = roleplayViewModel,
+                    onOpenAppSettings = onOpenAppSettings
+                )
             }
         }
     }
@@ -233,36 +239,16 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
         }
 
         // Error message if any
-        AnimatedVisibility(
-            visible = errorState != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f), MaterialTheme.shapes.small)
-                    .padding(Spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(Spacing.sm))
-                Text(
-                    text = errorState ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                // Only a refused microphone is something the user can fix, and only
-                // from outside the app - so the action appears only for a denial.
-                if (permissionDenied) {
+        ErrorBanner(
+            message = errorState,
+            action = if (permissionDenied) {
+                {
                     TextButton(onClick = { context.openAppSettings() }) {
                         Text(stringResource(R.string.action_open_settings))
                     }
                 }
-            }
-        }
+            } else null
+        )
 
         // Step 2: speak, and what the recogniser made of it.
         GlassmorphicCard(
@@ -334,10 +320,9 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
         }
 
         // Speak is what this screen is for, so it takes the larger share.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
+        // At large font scales, stack the pair so "Next" is never squeezed or clipped.
+        val stackActions = LocalDensity.current.fontScale >= 1.5f
+        val speakButton: @Composable (Modifier) -> Unit = { buttonModifier ->
             PrimaryActionButton(
                 text = stringResource(
                     if (isListening) R.string.practice_evaluate else R.string.practice_speak
@@ -346,15 +331,15 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
                     Icon(
                         imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 },
                 gradientColors = if (isListening) {
-                    listOf(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.errorContainer)
+                    listOf(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.error)
                 } else {
                     listOf(AppTheme.colors.azureGlow, primaryColor)
                 },
+                contentColor = if (isListening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
                 enabled = !isProcessing,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -364,9 +349,10 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
                         requestMicrophone()
                     }
                 },
-                modifier = Modifier.weight(2f)
+                modifier = buttonModifier
             )
-
+        }
+        val nextButton: @Composable (Modifier) -> Unit = { buttonModifier ->
             SecondaryActionButton(
                 text = stringResource(R.string.practice_next),
                 icon = {
@@ -380,8 +366,26 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.nextSentence()
                 },
-                modifier = Modifier.weight(1f)
+                modifier = buttonModifier
             )
+        }
+
+        if (stackActions) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                speakButton(Modifier.fillMaxWidth())
+                nextButton(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                speakButton(Modifier.weight(2f))
+                nextButton(Modifier.weight(1f))
+            }
         }
     }
 }

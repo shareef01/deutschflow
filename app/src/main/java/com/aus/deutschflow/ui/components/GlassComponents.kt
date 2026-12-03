@@ -33,10 +33,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aus.deutschflow.ui.theme.ActionButtonHeight
@@ -160,7 +163,8 @@ fun GlassTextField(
                                     text = placeholder,
                                     style = textStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             innerTextField()
@@ -269,21 +273,28 @@ fun PrimaryActionButton(
     icon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     isLoading: Boolean = false,
-    gradientColors: List<Color> = listOf(AppTheme.colors.azureGlow, AppTheme.colors.azureDeep)
+    gradientColors: List<Color> = listOf(AppTheme.colors.azureGlow, AppTheme.colors.azureDeep),
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
     val interactionSource = rememberPressSource()
     val disabledBg = MaterialTheme.colorScheme.surfaceVariant
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val resolvedContentColor = if (enabled) contentColor else onSurfaceVariant
 
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
         interactionSource = interactionSource,
         modifier = modifier
-            .height(ActionButtonHeight)
+            .heightIn(min = ActionButtonHeight)
             .pressScale(interactionSource),
         shape = MaterialTheme.shapes.medium,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = resolvedContentColor,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = onSurfaceVariant
+        ),
         contentPadding = PaddingValues(0.dp),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
     ) {
@@ -295,33 +306,36 @@ fun PrimaryActionButton(
 
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = ActionButtonHeight)
                 .clip(MaterialTheme.shapes.medium)
-                .then(bgModifier),
+                .then(bgModifier)
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
             contentAlignment = Alignment.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = Spacing.md)
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
+            CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = resolvedContentColor,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                    } else if (icon != null) {
+                        icon()
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = resolvedContentColor
                     )
-                    Spacer(modifier = Modifier.width(Spacing.sm))
-                } else if (icon != null) {
-                    icon()
-                    Spacer(modifier = Modifier.width(Spacing.sm))
                 }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (enabled) MaterialTheme.colorScheme.onPrimary else onSurfaceVariant
-                )
             }
         }
     }
@@ -345,7 +359,7 @@ fun SecondaryActionButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
-            .height(ActionButtonHeight)
+            .heightIn(min = ActionButtonHeight)
             .pressScale(interactionSource),
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -391,7 +405,7 @@ fun DestructiveActionButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
-            .height(ActionButtonHeight)
+            .heightIn(min = ActionButtonHeight)
             .pressScale(interactionSource),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(

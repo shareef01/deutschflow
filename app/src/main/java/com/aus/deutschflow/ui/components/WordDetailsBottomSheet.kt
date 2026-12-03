@@ -1,7 +1,10 @@
 package com.aus.deutschflow.ui.components
 
 import com.aus.deutschflow.ui.theme.AppTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,9 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -48,6 +56,8 @@ fun WordDetailsBottomSheet(
     onDismiss: () -> Unit,
     onSave: (WordDetails) -> Unit,
     modifier: Modifier = Modifier,
+    /** Optional pronunciation trigger for immediate acoustic reinforcement. */
+    onSpeak: ((String) -> Unit)? = null,
     /** The word as it was tapped, when known - see TranscriptViewModel.wordDetailsFor. */
     tappedWord: String? = null
 ) {
@@ -69,13 +79,51 @@ fun WordDetailsBottomSheet(
                 .padding(bottom = Spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // The word itself, then its grammatical identity.
-            Text(
-                text = details.word,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // The word itself, with an optional pronunciation trigger.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = details.word,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+                if (onSpeak != null) {
+                    Spacer(modifier = Modifier.width(Spacing.sm))
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSpeak(details.word)
+                        },
+                        modifier = Modifier.size(48.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = stringResource(R.string.action_speak)
+                        )
+                    }
+                }
+            }
 
             // The lookup returns the dictionary form, and that is what Save files. When
             // it is not the word that was tapped ("gehen" for "ging"), say so, so the
@@ -149,27 +197,22 @@ fun WordDetailsBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
-            // One glowing confirmation for one structured word.
-            GlassButton(
+            // High-contrast primary confirmation for saving one structured word.
+            PrimaryActionButton(
+                text = stringResource(R.string.transcript_save),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.BookmarkAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSave(details)
                 },
-                modifier = Modifier.fillMaxWidth(),
-                contentColor = AppTheme.colors.azureGlow
-            ) {
-                Icon(
-                    imageVector = Icons.Default.BookmarkAdd,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(Spacing.sm))
-                Text(
-                    text = stringResource(R.string.transcript_save),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

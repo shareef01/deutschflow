@@ -99,6 +99,8 @@
     <string name="library_dialog_edit_confirm">Save changes</string>
     <string name="library_field_german">German word or phrase</string>
     <string name="library_field_article">Article (der, die, das)</string>
+    <string name="library_article_none">None</string>
+    <string name="library_article_error">Use der, die, das, or leave blank.</string>
     <string name="library_add_sense_hint">Use the same German spelling to add another meaning. Its reviews stay separate.</string>
     <string name="library_field_translation">English translation</string>
 
@@ -161,7 +163,7 @@
     <string name="dashboard_heatmap_less">Less</string>
     <string name="dashboard_heatmap_more">More</string>
     <string name="dashboard_today">Today</string>
-    <string name="dashboard_practice_anyway">Practise anyway</string>
+    <string name="dashboard_practice_anyway">Practice anyway</string>
     <string name="dashboard_no_words">Start your library</string>
     <string name="dashboard_no_words_body">Save words from a transcript or add them in the Library. They\'ll appear here when they\'re due.</string>
     <string name="dashboard_go_to_transcript">Go to Transcript</string>
@@ -192,6 +194,12 @@
     <string name="roleplay_type_placeholder">Type your message in German…</string>
     <string name="roleplay_send">Send</string>
     <string name="roleplay_restore_failed">Couldn\'t load your saved conversation. Reopen this screen to try again - nothing was deleted.</string>
+    <string name="roleplay_no_key">Add your Groq API key in Settings to practice AI roleplay conversations.</string>
+    <string name="roleplay_thinking_status">Thinking of a reply…</string>
+    <string name="roleplay_reset_title">Start a new conversation?</string>
+    <string name="roleplay_reset_switch_body">Switching to “%1$s” will clear your current roleplay conversation.</string>
+    <string name="roleplay_reset_restart_body">Restarting will clear your current roleplay conversation.</string>
+    <string name="roleplay_reset_confirm">Start new</string>
     <string name="practice_tab">Repetition</string>
     <string name="study_skip">Skip card</string>
     <string name="transcript_grammar_spotlight">Grammar Spotlight</string>
@@ -224,7 +232,7 @@
     <string name="practice_feedback_perfect">All words heard, in order.</string>
     <string name="practice_feedback_good">Words heard: %1$d of %2$d.</string>
     <string name="practice_feedback_keep_going">Words heard: %1$d of %2$d. Try the highlighted ones again.</string>
-    <string name="practice_feedback_caption">This checks what the speech recogniser heard, not your accent.</string>
+    <string name="practice_feedback_caption">This checks what the speech recognizer heard, not your accent.</string>
 
     <!-- Settings Sections -->
     <string name="settings_section_ai">AI &amp; Intelligence</string>
@@ -312,7 +320,7 @@
     <string name="speech_error_server">The speech service had a problem. Try again.</string>
     <string name="speech_error_timeout">No speech detected.</string>
     <string name="speech_error_language_unavailable">German speech isn\'t on this device yet. Accept the download Android offers, then try again.</string>
-    <string name="speech_error_language_unsupported">This device can\'t recognise this dialect. Try another one in Settings.</string>
+    <string name="speech_error_language_unsupported">This device can\'t recognize this dialect. Try another one in Settings.</string>
     <string name="speech_error_generic">Speech recognition failed. Try again.</string>
 
     <!-- Text to speech -->

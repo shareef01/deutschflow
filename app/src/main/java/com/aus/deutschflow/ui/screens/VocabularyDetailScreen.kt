@@ -26,6 +26,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.aus.deutschflow.R
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
+import com.aus.deutschflow.ui.components.DestructiveActionButton
 import com.aus.deutschflow.ui.components.EmptyState
 import com.aus.deutschflow.ui.components.GlassButton
 import com.aus.deutschflow.ui.theme.UppercaseLabelTracking
@@ -205,23 +206,15 @@ fun VocabularyDetailScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
-            GlassButton(
+            DestructiveActionButton(
+                text = stringResource(R.string.action_delete),
+                icon = { Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete(item)
                 },
-                modifier = Modifier.weight(1f),
-                glow = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.error
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(Spacing.sm))
-                Text(
-                    text = stringResource(R.string.action_delete),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
