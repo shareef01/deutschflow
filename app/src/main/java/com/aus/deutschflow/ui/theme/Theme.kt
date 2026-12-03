@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.Color
  */
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryBlue,
-    onPrimary = OnSurface,
+    // Dark ink on the electric blue / azure gradient: white on #0A84FF is 3.65:1
+    // (and 1.94:1 on #4EC9E8), whereas Background (#0A0E16) is 5.30:1..9.97:1.
+    onPrimary = Background,
     primaryContainer = PrimaryContainer,
     onPrimaryContainer = OnPrimaryContainer,
     // Secondary is the calm cyan: the transcription accent. Status colours carry
@@ -48,7 +50,8 @@ private val DarkColorScheme = darkColorScheme(
     outline = Outline,
     outlineVariant = OutlineVariant,
     error = ErrorRed,
-    onError = OnSurface,
+    // Dark ink on ErrorRed (#FF453A): 5.67:1 vs white's 3.41:1.
+    onError = Background,
     errorContainer = ErrorContainer,
     onErrorContainer = OnErrorContainer
 )

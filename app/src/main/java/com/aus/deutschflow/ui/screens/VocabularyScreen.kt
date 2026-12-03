@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Add
@@ -25,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -60,6 +63,7 @@ fun VocabularyScreen(
     /** A word to open on arrival - the daily notification's or the widget's. */
     openWordId: Int? = null,
     onWordOpened: () -> Unit = {},
+    onDetailVisibilityChange: (Boolean) -> Unit = {},
     viewModel: VocabularyViewModel = hiltViewModel()
 ) {
     val vocabularyList by viewModel.vocabularyList.collectAsStateWithLifecycle()
@@ -132,6 +136,10 @@ fun VocabularyScreen(
     }
 
     val isExpanded = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Expanded
+
+    LaunchedEffect(isExpanded, selectedItem != null) {
+        onDetailVisibilityChange(!isExpanded && selectedItem != null)
+    }
 
     // On a compact width the detail view is a state swap inside this destination
     // rather than a destination of its own, so without this the system back gesture
@@ -375,7 +383,7 @@ private fun VocabularyListContent(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onAdd()
                                     },
-                                    modifier = Modifier.height(ActionButtonHeight),
+                                    modifier = Modifier.heightIn(min = ActionButtonHeight),
                                     shape = MaterialTheme.shapes.medium
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null)
@@ -450,6 +458,7 @@ private fun VocabularyStatsStrip(vocabularyList: List<VocabularyEntity>) {
 
 @Composable
 private fun StatCell(modifier: Modifier, value: String, label: String) {
+    val maxLabelLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
@@ -460,8 +469,9 @@ private fun StatCell(modifier: Modifier, value: String, label: String) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = maxLabelLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
@@ -662,6 +672,8 @@ private fun VocabularyEditorDialog(
 ) {
     var germanText by rememberSaveable(stateKey) { mutableStateOf(initialGerman) }
     var translation by rememberSaveable(stateKey) { mutableStateOf(initialEnglish) }
+    var germanTouched by rememberSaveable(stateKey) { mutableStateOf(false) }
+    var translationTouched by rememberSaveable(stateKey) { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
     // Saving blank fields used to be allowed, which wrote two empty strings over a
@@ -675,19 +687,28 @@ private fun VocabularyEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = germanText,
-                    onValueChange = { germanText = it },
+                    onValueChange = {
+                        germanTouched = true
+                        germanText = it
+                    },
                     label = { Text(stringResource(R.string.library_field_german)) },
-                    isError = germanText.isBlank(),
+                    isError = germanTouched && germanText.isBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = translation,
-                    onValueChange = { translation = it },
+                    onValueChange = {
+                        translationTouched = true
+                        translation = it
+                    },
                     label = { Text(stringResource(R.string.library_field_translation)) },
-                    isError = translation.isBlank(),
+                    isError = translationTouched && translation.isBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -696,6 +717,9 @@ private fun VocabularyEditorDialog(
                     label = { Text(stringResource(R.string.library_field_article)) },
                     singleLine = true,
                     isError = !articleValid,
+                    supportingText = if (!articleValid) {
+                        { Text(stringResource(R.string.library_article_error)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (stateKey == ADD_DIALOG_STATE_KEY) {

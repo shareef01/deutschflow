@@ -43,7 +43,7 @@ fun VocabularyChip(
 
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .background(AppTheme.colors.glassFillRaised, MaterialTheme.shapes.small)
             .border(

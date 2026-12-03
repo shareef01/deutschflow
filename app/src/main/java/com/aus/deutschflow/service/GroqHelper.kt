@@ -31,6 +31,12 @@ import javax.inject.Inject
  * the Save button writes that field straight into the vocabulary table, so a
  * failure message used to be storable as an English translation.
  */
+enum class AIFailureKind {
+    GENERAL,
+    MISSING_API_KEY,
+    INVALID_API_KEY
+}
+
 sealed interface AIResult {
 
     data class Success(
@@ -40,7 +46,10 @@ sealed interface AIResult {
         val grammarNotes: List<GrammarNote> = emptyList()
     ) : AIResult
 
-    data class Failure(val message: String) : AIResult
+    data class Failure(
+        val message: String,
+        val kind: AIFailureKind = AIFailureKind.GENERAL
+    ) : AIResult
 }
 
 data class GrammarNote(
@@ -98,7 +107,7 @@ class GroqHelper @Inject constructor(
 
     suspend fun translateAndExtract(text: String, apiKey: String, learnerLevel: String? = null): AIResult {
         if (apiKey.isBlank()) {
-            return AIResult.Failure(context.getString(R.string.ai_no_key))
+            return AIResult.Failure(context.getString(R.string.ai_no_key), AIFailureKind.MISSING_API_KEY)
         }
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
@@ -268,7 +277,10 @@ class GroqHelper @Inject constructor(
     /** Outcome of a conversational roleplay turn. */
     sealed interface RoleplayResult {
         data class Success(val aiResponse: String, val englishContext: String) : RoleplayResult
-        data class Failure(val message: String) : RoleplayResult
+        data class Failure(
+            val message: String,
+            val kind: AIFailureKind = AIFailureKind.GENERAL
+        ) : RoleplayResult
     }
 
     /**
@@ -281,7 +293,7 @@ class GroqHelper @Inject constructor(
         learnerLevel: String? = null
     ): RoleplayResult {
         if (apiKey.isBlank()) {
-            return RoleplayResult.Failure(context.getString(R.string.ai_no_key))
+            return RoleplayResult.Failure(context.getString(R.string.roleplay_no_key), AIFailureKind.MISSING_API_KEY)
         }
         val safeScenario = safeSubstring(scenario.trim(), MAX_ROLEPLAY_SCENARIO_CHARS)
         val safeHistory = filterAndTrimHistory(history)
@@ -312,7 +324,7 @@ class GroqHelper @Inject constructor(
         learnerLevel: String? = null
     ): RoleplayResult {
         if (apiKey.isBlank()) {
-            return RoleplayResult.Failure(context.getString(R.string.ai_no_key))
+            return RoleplayResult.Failure(context.getString(R.string.roleplay_no_key), AIFailureKind.MISSING_API_KEY)
         }
         val trimmedInput = userInput.trim()
         if (trimmedInput.isEmpty()) {

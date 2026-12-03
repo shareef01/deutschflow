@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aus.deutschflow.R
+import com.aus.deutschflow.ui.components.ErrorBanner
 import com.aus.deutschflow.ui.components.GlassTextField
 import com.aus.deutschflow.ui.components.GlassmorphicCard
 import com.aus.deutschflow.ui.components.isAtConversationBottom
@@ -58,17 +59,26 @@ import com.aus.deutschflow.util.openAppSettings
 import com.aus.deutschflow.util.recordAudioPermissionState
 
 @Composable
-fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
+fun RoleplayScreen(
+    viewModel: RoleplayViewModel = hiltViewModel(),
+    onOpenAppSettings: () -> Unit = {}
+) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val isProcessing by viewModel.isProcessing.collectAsStateWithLifecycle()
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val errorNeedsSettings by viewModel.errorNeedsSettings.collectAsStateWithLifecycle()
+    val hasApiKey by viewModel.hasApiKey.collectAsStateWithLifecycle()
+    val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
     val recognitionError by viewModel.errorState.collectAsStateWithLifecycle()
     val permissionDenied by viewModel.permissionDenied.collectAsStateWithLifecycle()
     val selectedScenario by viewModel.selectedScenario.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+
+    var pendingScenarioId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRestartConfirm by rememberSaveable { mutableStateOf(false) }
 
     // Roleplay was the one recording entry point with no permission handling at all:
     // the mic button went straight to the recogniser, so on a fresh install - or after
@@ -160,6 +170,7 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
     // composes while `messages` is still empty and used to start a new scene over
     // the one the user left.
     LaunchedEffect(Unit) {
+        viewModel.dismissTtsError()
         viewModel.openScenarioIfEmpty(selectedScenario.id)
     }
 
@@ -229,7 +240,13 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
                                 },
                                 onClick = {
                                     showScenarioMenu = false
-                                    viewModel.selectScenario(scenario)
+                                    if (scenario.id == selectedScenario.id) {
+                                        if (messages.isEmpty()) viewModel.selectScenario(scenario)
+                                    } else if (messages.isNotEmpty()) {
+                                        pendingScenarioId = scenario.id
+                                    } else {
+                                        viewModel.selectScenario(scenario)
+                                    }
                                 }
                             )
                         }
@@ -239,7 +256,11 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.startSession(selectedScenario.id)
+                        if (messages.isNotEmpty()) {
+                            showRestartConfirm = true
+                        } else {
+                            viewModel.startSession(selectedScenario.id)
+                        }
                     },
                     // Restarting mid-turn cleared the table and the list, then had
                     // its own opening line swallowed by the in-flight guard - so the
@@ -261,6 +282,11 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
         }
 
         ScenarioBrief(selectedScenario)
+
+        ErrorBanner(
+            message = ttsError,
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+        )
 
         // Conversation Chat Timeline
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -291,7 +317,7 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
                         )
                         Spacer(modifier = Modifier.width(Spacing.sm))
                         Text(
-                            text = stringResource(R.string.transcript_processing_status),
+                            text = stringResource(R.string.roleplay_thinking_status),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -311,8 +337,14 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
                             color = MaterialTheme.colorScheme.error
                         )
                         Spacer(modifier = Modifier.height(Spacing.xs))
-                        TextButton(onClick = { viewModel.retry() }) {
-                            Text(stringResource(R.string.roleplay_retry))
+                        if (errorNeedsSettings) {
+                            TextButton(onClick = onOpenAppSettings) {
+                                Text(stringResource(R.string.action_open_settings))
+                            }
+                        } else {
+                            TextButton(onClick = { viewModel.retry() }) {
+                                Text(stringResource(R.string.roleplay_retry))
+                            }
                         }
                     }
                 }
@@ -324,28 +356,16 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
             // retrying is just tapping the microphone again.
             recognitionError?.let { message ->
                 item {
-                    GlassmorphicCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(Spacing.md)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (permissionDenied) {
+                    ErrorBanner(
+                        message = message,
+                        action = if (permissionDenied) {
+                            {
                                 TextButton(onClick = { context.openAppSettings() }) {
                                     Text(stringResource(R.string.action_open_settings))
                                 }
                             }
-                        }
-                    }
+                        } else null
+                    )
                 }
             }
         }
@@ -353,19 +373,30 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
             // Offered only when the reader has scrolled away from the end — the same
             // condition that stops the list from following on its own.
             if (!autoFollow && messages.isNotEmpty()) {
-                TextButton(
+                Surface(
                     onClick = {
                         scope.launch { listState.animateScrollToItem(messages.size - 1) }
                     },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 4.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = Spacing.xs)
+                        .padding(bottom = Spacing.sm)
+                        .heightIn(min = 48.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.roleplay_jump_to_latest),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.roleplay_jump_to_latest),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -373,6 +404,7 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
         RoleplayComposer(
             isListening = isListening,
             isProcessing = isProcessing,
+            composerEnabled = hasApiKey && !(errorNeedsSettings && messages.isEmpty()),
             partialText = partialText,
             onMicClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -382,6 +414,59 @@ fun RoleplayScreen(viewModel: RoleplayViewModel = hiltViewModel()) {
             onSend = { text ->
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.sendInput(text)
+            }
+        )
+    }
+
+    val pendingScenario = pendingScenarioId?.let { RoleplayScenarioCatalog.findByIdOrTitle(it) }
+    if (pendingScenario != null || showRestartConfirm) {
+        AlertDialog(
+            onDismissRequest = {
+                pendingScenarioId = null
+                showRestartConfirm = false
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.roleplay_reset_title),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (pendingScenario != null) {
+                        stringResource(
+                            R.string.roleplay_reset_switch_body,
+                            stringResource(pendingScenario.titleRes)
+                        )
+                    } else {
+                        stringResource(R.string.roleplay_reset_restart_body)
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val next = pendingScenario
+                        pendingScenarioId = null
+                        showRestartConfirm = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (next != null) {
+                            viewModel.selectScenario(next)
+                        } else {
+                            viewModel.startSession(selectedScenario.id)
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.roleplay_reset_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingScenarioId = null
+                    showRestartConfirm = false
+                }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             }
         )
     }
@@ -458,12 +543,13 @@ private fun ScenarioBrief(scenario: RoleplayScenario) {
 private fun RoleplayComposer(
     isListening: Boolean,
     isProcessing: Boolean,
+    composerEnabled: Boolean,
     partialText: String,
     onMicClick: () -> Unit,
     onSend: (String) -> Unit
 ) {
     var typedText by rememberSaveable { mutableStateOf("") }
-    val canSend = typedText.isNotBlank() && !isProcessing && !isListening
+    val canSend = composerEnabled && typedText.isNotBlank() && !isProcessing && !isListening
     val send = {
         if (canSend) {
             onSend(typedText)
@@ -500,7 +586,7 @@ private fun RoleplayComposer(
             ) {
                 FilledIconButton(
                     onClick = onMicClick,
-                    enabled = !isProcessing,
+                    enabled = composerEnabled && !isProcessing,
                     modifier = Modifier.size(48.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = if (isListening) MaterialTheme.colorScheme.errorContainer
@@ -521,7 +607,7 @@ private fun RoleplayComposer(
                         .weight(1f)
                         .semantics { contentDescription = placeholder },
                     placeholder = placeholder,
-                    enabled = !isListening,
+                    enabled = composerEnabled && !isListening,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Send
@@ -550,7 +636,7 @@ private fun RoleplayComposer(
 private fun ChatBubble(message: ChatMessage, onSpeak: (String) -> Unit) {
     val isAI = message.role == "assistant"
     val haptic = LocalHapticFeedback.current
-    var showTranslation by remember { mutableStateOf(false) }
+    var showTranslation by rememberSaveable(message.content) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),

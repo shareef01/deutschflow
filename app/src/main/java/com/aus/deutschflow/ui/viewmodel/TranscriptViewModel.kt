@@ -10,6 +10,7 @@ import com.aus.deutschflow.data.local.dao.VocabularyDao
 import com.aus.deutschflow.data.local.entities.NO_ARTICLE
 import com.aus.deutschflow.data.local.entities.TranscriptEntity
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
+import com.aus.deutschflow.service.AIFailureKind
 import com.aus.deutschflow.service.AIResult
 import com.aus.deutschflow.service.GrammarNote
 import com.aus.deutschflow.service.SpeechRecognizerHelper
@@ -172,6 +173,10 @@ class TranscriptViewModel @Inject constructor(
     private val _aiError = MutableStateFlow<String?>(null)
     val aiError: StateFlow<String?> = _aiError
 
+    /** True when [aiError] is caused by a missing or rejected Groq API key. */
+    private val _aiErrorNeedsSettings = MutableStateFlow(false)
+    val aiErrorNeedsSettings: StateFlow<Boolean> = _aiErrorNeedsSettings
+
     /** The word the user tapped, resolved to its full linguistic anatomy. */
     private val _wordDetails = MutableStateFlow<WordDetails?>(null)
     val wordDetails: StateFlow<WordDetails?> = _wordDetails
@@ -300,6 +305,7 @@ class TranscriptViewModel @Inject constructor(
         // sentence's cases under the next one.
         _grammarNotes.value = emptyList()
         _aiError.value = null
+        _aiErrorNeedsSettings.value = false
     }
 
     fun stopListening() {
@@ -369,6 +375,8 @@ class TranscriptViewModel @Inject constructor(
                     _example.value = ""
                     _grammarNotes.value = emptyList()
                     _aiError.value = result.message
+                    _aiErrorNeedsSettings.value = result.kind == AIFailureKind.MISSING_API_KEY ||
+                        result.kind == AIFailureKind.INVALID_API_KEY
                 }
             }
         } catch (e: CancellationException) {

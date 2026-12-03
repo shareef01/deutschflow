@@ -10,6 +10,7 @@ import com.aus.deutschflow.data.local.dao.RoleplayDao
 import com.aus.deutschflow.data.local.entities.RoleplayMessageEntity
 import com.aus.deutschflow.data.model.RoleplayScenario
 import com.aus.deutschflow.data.model.RoleplayScenarioCatalog
+import com.aus.deutschflow.service.AIFailureKind
 import com.aus.deutschflow.service.GroqHelper
 import com.aus.deutschflow.service.SpeechRecognizerHelper
 import com.aus.deutschflow.service.TTSHelper
@@ -58,6 +59,21 @@ class RoleplayViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    /** True when [error] is due to a missing or rejected Groq API key and should route to Settings. */
+    private val _errorNeedsSettings = MutableStateFlow(false)
+    val errorNeedsSettings: StateFlow<Boolean> = _errorNeedsSettings
+
+    /** Whether a Groq API key is configured, so the composer stays disabled until setup is complete. */
+    val hasApiKey: StateFlow<Boolean> = preferenceManager.apiKey
+        .map { it.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val ttsError: StateFlow<String?> = ttsHelper.error
+
+    fun dismissTtsError() {
+        ttsHelper.dismissError()
+    }
+
     /**
      * Whether the microphone was refused, kept apart from [error] so it can anchor an
      * "Open Settings" action. Mirrors PracticeViewModel and TranscriptViewModel.
@@ -92,6 +108,18 @@ class RoleplayViewModel @Inject constructor(
             .launchIn(viewModelScope)
         speechRecognizerHelper.errorState
             .onEach { if (it != null) startOrchestrator.release(currentAttempt) }
+            .launchIn(viewModelScope)
+
+        preferenceManager.apiKey
+            .map { it.isNotBlank() }
+            .distinctUntilChanged()
+            .onEach { configured ->
+                if (configured && _errorNeedsSettings.value && !_isProcessing.value) {
+                    _error.value = null
+                    _errorNeedsSettings.value = false
+                    if (_messages.value.isEmpty()) startOpeningTurn()
+                }
+            }
             .launchIn(viewModelScope)
     }
 
@@ -160,6 +188,7 @@ class RoleplayViewModel @Inject constructor(
     }
 
     fun selectScenario(scenario: RoleplayScenario) {
+        if (scenario.id == _selectedScenario.value.id && _messages.value.isNotEmpty()) return
         _selectedScenario.value = scenario
         startSession(scenario.id)
     }
@@ -206,6 +235,7 @@ class RoleplayViewModel @Inject constructor(
             _selectedScenario.value = matched ?: RoleplayScenarioCatalog.DEFAULT_SCENARIO
             _messages.value = emptyList()
             _error.value = null
+            _errorNeedsSettings.value = false
 
             // Sequenced, not fired alongside: the clear and the first turn's write
             // both touch this table, and a delete that landed second would take the
@@ -329,10 +359,20 @@ class RoleplayViewModel @Inject constructor(
         }
     }
 
+    private fun recordFailure(failure: GroqHelper.RoleplayResult.Failure) {
+        _error.value = failure.message
+        _errorNeedsSettings.value = failure.kind == AIFailureKind.MISSING_API_KEY ||
+            failure.kind == AIFailureKind.INVALID_API_KEY ||
+            failure.message == context.getString(R.string.ai_key_rejected) ||
+            failure.message == context.getString(R.string.roleplay_no_key) ||
+            failure.message == context.getString(R.string.ai_no_key)
+    }
+
     fun startOpeningTurn() {
         if (_isProcessing.value) return
         _isProcessing.value = true
         _error.value = null
+        _errorNeedsSettings.value = false
 
         val history = _messages.value
             .takeLast(MAX_HISTORY_TURNS)
@@ -368,7 +408,7 @@ class RoleplayViewModel @Inject constructor(
                             ttsHelper.speak(result.aiResponse)
                         }
                     }
-                    is GroqHelper.RoleplayResult.Failure -> _error.value = result.message
+                    is GroqHelper.RoleplayResult.Failure -> recordFailure(result)
                 }
             } finally {
                 if (turn == turnGeneration) _isProcessing.value = false
@@ -382,6 +422,7 @@ class RoleplayViewModel @Inject constructor(
         if (_isProcessing.value) return
         _isProcessing.value = true
         _error.value = null
+        _errorNeedsSettings.value = false
 
         val history = _messages.value
             .takeLast(MAX_HISTORY_TURNS)
@@ -417,7 +458,7 @@ class RoleplayViewModel @Inject constructor(
                             ttsHelper.speak(result.aiResponse)
                         }
                     }
-                    is GroqHelper.RoleplayResult.Failure -> _error.value = result.message
+                    is GroqHelper.RoleplayResult.Failure -> recordFailure(result)
                 }
             } finally {
                 if (turn == turnGeneration) _isProcessing.value = false

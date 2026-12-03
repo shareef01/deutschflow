@@ -26,6 +26,12 @@ class HistoryViewModel @Inject constructor(
      * switched tabs or left the app. The microphone was already released on both
      * paths; the voice was not.
      */
+    val ttsError: StateFlow<String?> = ttsHelper.error
+
+    fun dismissTtsError() {
+        ttsHelper.dismissError()
+    }
+
     fun stopSpeaking() {
         ttsHelper.stop()
     }

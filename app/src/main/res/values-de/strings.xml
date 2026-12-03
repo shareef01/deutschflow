@@ -105,6 +105,8 @@
     <string name="library_dialog_edit_confirm">Änderungen speichern</string>
     <string name="library_field_german">Deutsch</string>
     <string name="library_field_article">Artikel (der, die, das)</string>
+    <string name="library_article_none">Keiner</string>
+    <string name="library_article_error">Verwende der, die, das oder lasse das Feld leer.</string>
     <string name="library_add_sense_hint">Verwende dieselbe Schreibweise für eine weitere Bedeutung. Sie wird separat gelernt.</string>
     <string name="library_field_translation">Übersetzung</string>
 
@@ -198,6 +200,12 @@
     <string name="roleplay_type_placeholder">Schreibe deine Nachricht auf Deutsch…</string>
     <string name="roleplay_send">Senden</string>
     <string name="roleplay_restore_failed">Dein gespeichertes Gespräch konnte nicht geladen werden. Öffne diesen Bildschirm erneut – es wurde nichts gelöscht.</string>
+    <string name="roleplay_no_key">Trage deinen Groq-API-Schlüssel in den Einstellungen ein, um KI-Rollenspiele zu üben.</string>
+    <string name="roleplay_thinking_status">Denkt über eine Antwort nach…</string>
+    <string name="roleplay_reset_title">Neues Gespräch starten?</string>
+    <string name="roleplay_reset_switch_body">Der Wechsel zu „%1$s“ löscht dein aktuelles Rollenspiel-Gespräch.</string>
+    <string name="roleplay_reset_restart_body">Beim Neustart wird dein aktuelles Rollenspiel-Gespräch gelöscht.</string>
+    <string name="roleplay_reset_confirm">Neu starten</string>
     <string name="practice_tab">Wiederholung</string>
     <string name="study_skip">Vorerst überspringen</string>
     <string name="transcript_grammar_spotlight">Grammatik im Fokus</string>

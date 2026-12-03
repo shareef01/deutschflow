@@ -19,9 +19,11 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +42,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aus.deutschflow.R
 import com.aus.deutschflow.data.local.entities.TranscriptEntity
 import com.aus.deutschflow.ui.components.EmptyState
+import com.aus.deutschflow.ui.components.ErrorBanner
 import com.aus.deutschflow.ui.components.GlassmorphicCard
 import com.aus.deutschflow.ui.components.SearchInput
 import com.aus.deutschflow.ui.components.copyToClipboard
@@ -61,11 +66,15 @@ fun HistoryScreen(
     val historyQuery by viewModel.query.collectAsStateWithLifecycle()
     val hasAnyHistory by viewModel.hasAnyHistory.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
 
-    var viewingTranscript by remember { mutableStateOf<TranscriptEntity?>(null) }
+    var viewingTranscriptId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val viewingTranscript = history.firstOrNull { it.id == viewingTranscriptId }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) { viewModel.dismissTtsError() }
 
     // The voice is a @Singleton and outlives this screen; without this a transcript
     // read aloud here keeps playing after the user switches tabs or backgrounds the
@@ -84,6 +93,8 @@ fun HistoryScreen(
                 .imePadding()
         ) {
             Spacer(modifier = Modifier.height(Spacing.sm))
+
+            ErrorBanner(ttsError)
 
             if (hasAnyHistory) {
                 SearchInput(
@@ -125,7 +136,7 @@ fun HistoryScreen(
                         action = {
                             Button(
                                 onClick = onStartTranscript,
-                                modifier = Modifier.height(ActionButtonHeight),
+                                modifier = Modifier.heightIn(min = ActionButtonHeight),
                                 shape = MaterialTheme.shapes.medium
                             ) {
                                 Icon(Icons.Default.Mic, contentDescription = null)
@@ -164,7 +175,7 @@ fun HistoryScreen(
                                 SwipeToDeleteRow(onDelete = onDelete) {
                                     HistoryItem(
                                         transcript = transcript,
-                                        onOpen = { viewingTranscript = transcript },
+                                        onOpen = { viewingTranscriptId = transcript.id },
                                         onDelete = onDelete
                                     )
                                 }
@@ -186,7 +197,7 @@ fun HistoryScreen(
         viewingTranscript?.let { transcript ->
             TranscriptDetailDialog(
                 transcript = transcript,
-                onDismiss = { viewingTranscript = null },
+                onDismiss = { viewingTranscriptId = null },
                 onSpeak = { viewModel.speak(transcript.fullText) },
                 onCopy = {
                     copyToClipboard(context, transcript.fullText)
@@ -230,7 +241,7 @@ private fun HistoryDayLabel(day: LocalDate, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
+        modifier = modifier.semantics { heading() }
     )
 }
 
@@ -280,16 +291,39 @@ private fun HistoryItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onDelete()
-            }) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.action_delete),
-                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
-                    modifier = Modifier.size(20.dp)
-                )
+            Box {
+                var menuOpen by rememberSaveable { mutableStateOf(false) }
+
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.library_more_actions),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(R.string.action_delete),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDelete()
+                        }
+                    )
+                }
             }
         }
     }
@@ -388,7 +422,7 @@ private fun TranscriptDetailDialog(
                         contentPadding = PaddingValues(Spacing.md)
                     ) {
                         Text(
-                            text = stringResource(R.string.action_translate).uppercase(),
+                            text = stringResource(R.string.transcript_section_translation).uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
