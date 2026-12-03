@@ -29,6 +29,7 @@ Android distribution uses GitHub Releases. Follow the existing release format wi
 - [x] Build minified signed release artifacts, verify their signing fingerprint, and exercise the release-equivalent benchmark package on the Pixel 7.
 - [x] Set the Android version to 1.2.0 and verify an in-place upgrade from the published v1.1.0 APK with a synthetic reviewed card.
 - [x] Publish [GitHub release v1.2.0](https://github.com/shareef01/deutschflow/releases/tag/v1.2.0) with release notes, signed APK, and SHA-256 checksum.
+- [x] Set the Android version to 1.2.1, verify an in-place upgrade from the published v1.2.0 APK, and publish [GitHub release v1.2.1](https://github.com/shareef01/deutschflow/releases/tag/v1.2.1) with release notes, signed APK, and SHA-256 checksum.
 - [ ] Verify TalkBack order and announcements, Switch Access, keyboard focus, 200% font scaling, reduced motion, portrait/landscape, and compact/expanded layouts in both locales and themes.
 - [ ] Record optimized startup and frame measurements on representative hardware. Confirm the large-data improvements with end-to-end traces, including Android memory pressure and notification scheduling.
 - [ ] Attach the candidate evidence and resolve or explicitly accept each remaining P1 item. Publish only after owner authorization.
