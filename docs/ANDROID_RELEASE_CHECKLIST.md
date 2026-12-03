@@ -4,6 +4,8 @@ Android distribution uses GitHub Releases. Follow the existing release format wi
 
 ## Data and learning
 
+[Post-release Android QA results](ANDROID_TEST_REPORT.md#post-release-android-qa) cover a Pixel 7 synthetic offline speech round trip and TalkBack traversal in Library and Study, emulator lock-screen redaction, and a 10,000-card backup including interrupted restore. Physical-device coverage and the unverified cases below remain open.
+
 - [x] Run the historical migration suite, including 20 → 21 and 21 → 22. Rehearse a signed, minified v21 → v22 upgrade on a physical phone using the isolated benchmark package.
 - [ ] Rehearse restore and export in both directions with Android and PWA v1–v3 fixtures, a renamed card, review history, conflicting spellings, and an encrypted envelope. Confirm the rollback outcome for conflicting imports.
 - [x] Repair duplicate vocabulary UUIDs during migration and preserve the cards, schedules, and review links.
