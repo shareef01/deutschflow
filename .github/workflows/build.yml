@@ -346,9 +346,16 @@ jobs:
             api-level: '37.1'
             system-image-api-level: '37.0'
             target: google_apis_playstore
-            script: >-
-              ./gradlew connectedDebugAndroidTest --console=plain
-              -Pandroid.testInstrumentationRunnerArguments.class=com.aus.deutschflow.service.ModernPlatformContractTest,com.aus.deutschflow.service.OnDeviceRecognitionTest
+            ram-size: 3072M
+            # Build before boot and avoid streamed installs on the Google Play image.
+            pre-emulator-launch-script: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+            script: |
+              mkdir -p app/build/reports/androidTests
+              adb install --no-streaming app/build/outputs/apk/debug/app-debug.apk
+              adb install --no-streaming -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+              adb shell am instrument -w -e class com.aus.deutschflow.service.ModernPlatformContractTest,com.aus.deutschflow.service.OnDeviceRecognitionTest com.aus.deutschflow.debug.test/androidx.test.runner.AndroidJUnitRunner > app/build/reports/androidTests/api37-smoke.txt
+              cat app/build/reports/androidTests/api37-smoke.txt
+              grep -Eq '^OK \([1-9][0-9]* tests?\)[[:space:]]*$' app/build/reports/androidTests/api37-smoke.txt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -376,8 +383,16 @@ jobs:
           target: ${{ matrix.target || 'aosp_atd' }}
           arch: x86_64
           profile: pixel_2
+          ram-size: ${{ matrix.ram-size || '' }}
           disable-animations: true
+          pre-emulator-launch-script: ${{ matrix.pre-emulator-launch-script || '' }}
           script: ${{ matrix.script }}
+
+      - name: Verify the connected test report
+        if: matrix.system-image-api-level != '37.0'
+        run: |
+          grep -Eq 'class="counter">[1-9][0-9]*</div>' \
+            <(sed -n '/id="tests"/,/<\/div>/p' app/build/reports/androidTests/connected/debug/index.html)
 
       - name: Upload instrumented results
         if: always()
