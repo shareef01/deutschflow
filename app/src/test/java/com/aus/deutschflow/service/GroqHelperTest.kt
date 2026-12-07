@@ -80,50 +80,22 @@ class GroqHelperTest {
     // --- error reporting ------------------------------------------------------
 
     @Test
-    fun `lifts the provider's own explanation out of an error body`() {
-        val body = """{"error":{"message":"Invalid API Key","type":"invalid_request_error"}}"""
-
-        assertEquals("Invalid API Key", GroqHelper.detailFrom(body))
+    fun onlyUnauthorizedResponsesRejectTheStoredCredential() {
+        assertEquals(AIFailureKind.INVALID_API_KEY, GroqHelper.failureKindForStatus(401))
+        for (status in listOf(400, 403, 429, 500)) {
+            assertEquals(AIFailureKind.GENERAL, GroqHelper.failureKindForStatus(status))
+        }
     }
 
     @Test
-    fun `redacts gsk_ API keys and Bearer tokens from upstream error messages`() {
-        val bodyWithKey = """{"error":{"message":"Incorrect API key provided: gsk_secret1234567890abcdef. Check your key."}}"""
-        val detail = GroqHelper.detailFrom(bodyWithKey)
-        assertNotNull(detail)
-        assertFalse(detail!!.contains("gsk_secret1234567890abcdef"))
-        assertTrue(detail.contains("gsk_***"))
-
-        val bearerString = "Authorization failed for Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-        val redacted = GroqHelper.redactSensitiveKey(bearerString)
-        assertEquals("Authorization failed for Bearer ***", redacted)
+    fun onlyStructuredModelErrorCodesTriggerTheModelUnavailableMessage() {
+        for (code in listOf("model_decommissioned", "model_not_found")) {
+            assertTrue(GroqHelper.isModelUnavailable("""{"error":{"code":"$code"}}"""))
+        }
+        assertFalse(GroqHelper.isModelUnavailable("""{"error":{"message":"model_not_found"}}"""))
+        assertFalse(GroqHelper.isModelUnavailable("<html>not json</html>"))
+        assertFalse(GroqHelper.isModelUnavailable(null))
     }
-
-    @Test
-    fun `formats actionable guidance when model is decommissioned or not found`() {
-        val decommissionedBody = """{"error":{"message":"The model `mixtral-8x7b-32768` has been decommissioned.","code":"model_decommissioned"}}"""
-        val notFoundBody = """{"error":{"message":"The model does not exist or you do not have access to it","code":"model_not_found"}}"""
-
-        val resultDecom = GroqHelper.detailFrom(decommissionedBody)
-        assertTrue(resultDecom?.contains("The configured AI model is unavailable or retired") == true)
-        assertTrue(resultDecom?.contains("Please update MODEL_NAME") == true)
-        assertTrue(resultDecom?.contains("mixtral-8x7b-32768") == true)
-
-        val resultNotFound = GroqHelper.detailFrom(notFoundBody)
-        assertTrue(resultNotFound?.contains("The configured AI model is unavailable or retired") == true)
-        assertTrue(resultNotFound?.contains("Please update MODEL_NAME") == true)
-    }
-
-    @Test
-    fun `yields null when the body carries no explanation`() {
-        // The caller falls back to a translated sentence for the status code.
-        assertNull(GroqHelper.detailFrom(null))
-        assertNull(GroqHelper.detailFrom("<html>not json</html>"))
-        assertNull(GroqHelper.detailFrom(""))
-        assertNull(GroqHelper.detailFrom("""{"error":{"message":""}}"""))
-    }
-
-    // --- single-word interrogation -------------------------------------------
 
     @Test
     fun `parses the strict word schema`() {

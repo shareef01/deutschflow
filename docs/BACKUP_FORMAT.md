@@ -23,7 +23,7 @@ To respect user privacy, operating-system-level automatic cloud backups are expl
 ## 2. Format Specifications
 
 DeutschFlow supports two top-level backup envelopes:
-1. **Plaintext JSON**: `deutschflow-library` (read versions 1–4, write version 4).
+1. **Plaintext JSON**: `deutschflow-library` (read versions 1–5, write version 4 for ordinary backups and version 5 when preserving XP above a v4 limit).
 2. **Encrypted Authenticated Envelope**: `deutschflow-library-encrypted` (Version 1).
 
 ### 2.1 Plaintext Archive (`deutschflow-library`)
@@ -99,7 +99,7 @@ DeutschFlow supports two top-level backup envelopes:
   - `scenario`: string
   - `role`: `"user" | "assistant"`
   - `content`: string
-  - `translation`: string (optional)
+  - `translation`: string or `null` (optional)
   - `timestamp`: number (epoch ms)
 
 ---
@@ -159,7 +159,8 @@ When importing a backup into an existing library, records are merged transaction
 
 ### 3.3 Activity Log & Streak Calculation
 - Daily merges union identified awards by UUID, reject conflicting amounts for the same award, and add the larger of the two legacy daily subtotals. This makes shared and repeated imports idempotent while preserving independent awards from v3 clients. Earlier backups only carry daily aggregates, so overlapping legacy activity cannot be reconstructed. Lifetime XP retains the largest recorded lifetime total and is at least the merged logged XP within the supported range.
-- Restore v4 files with updated clients. Older clients reject v4 files before writing data.
+- Versions 1–4 allow up to 100,000 XP per day and 10,000,000 lifetime XP. Version 5 preserves stored totals above those bounds, up to 2,147,483,647 for either field. The JSON fields and individual award limits are the same. Android and the PWA emit v5 only when a stored total exceeds a v4 bound. Files within the v4 bounds remain readable by clients that support v4.
+- A merge may exceed the v4 daily bound when either input for that day already exceeds it. Award IDs and amounts are preserved, and totals beyond the v5 bound are rejected. New reviews preserve any existing over-limit total and follow the ordinary XP caps for new awards.
 - Streaks are re-calculated deterministically from contiguous active calendar dates (`xpGained > 0`).
 
 ---
@@ -179,6 +180,6 @@ To protect memory and prevent DoS / zip-bomb vectors while accommodating large l
 
 ## 5. Compatibility & Versioning Guarantees
 
-- **Backward Compatibility**: Current clients read archive versions 1 through 4.
-- **Forward Compatibility**: Backups with `version > 4` (or encrypted `version > 1`) are rejected with explicit, user-friendly `unsupported_version` messages without modifying local storage.
+- **Backward Compatibility**: Current clients read archive versions 1 through 5.
+- **Forward Compatibility**: Backups with `version > 5` (or encrypted `version > 1`) are rejected with explicit, user-friendly `unsupported_version` messages without modifying local storage. Clients that support only versions 1–4 require an update to restore a v5 backup.
 - **Cross-Platform Interoperability**: Plaintext and encrypted backups adhere to the shared contract fixtures. Both platforms can export and restore each other's data collections, including German special characters, nullable review event references, and study event timestamps.

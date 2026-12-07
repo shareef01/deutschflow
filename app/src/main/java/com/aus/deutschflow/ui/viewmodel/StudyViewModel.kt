@@ -10,6 +10,8 @@ import com.aus.deutschflow.data.local.dao.UserStatsDao
 import com.aus.deutschflow.data.local.dao.VocabularyDao
 import com.aus.deutschflow.data.local.entities.ReviewEventEntity
 import com.aus.deutschflow.data.local.entities.UserStatsEntity
+import com.aus.deutschflow.data.local.entities.MAX_LIFETIME_XP
+import com.aus.deutschflow.data.local.entities.MAX_STREAK
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
 import com.aus.deutschflow.service.IntervalBadge
 import com.aus.deutschflow.service.ReviewQuality
@@ -407,8 +409,8 @@ class StudyViewModel @Inject constructor(
 
         userStatsDao.insertOrUpdate(
             stats.copy(
-                xp = stats.xp + points,
-                streak = nextStreak(stats.streak, stats.lastActivityTimestamp, now),
+                xp = stats.xp + points.coerceAtMost((MAX_LIFETIME_XP - stats.xp).coerceAtLeast(0)),
+                streak = nextStreak(stats.streak, stats.lastActivityTimestamp, now).coerceAtMost(MAX_STREAK),
                 lastActivityTimestamp = now
             )
         )

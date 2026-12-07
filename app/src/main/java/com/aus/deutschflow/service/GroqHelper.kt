@@ -130,7 +130,7 @@ class GroqHelper @Inject constructor(
                 // ViewModel, and delay the scope's actual shutdown.
                 throw e
             } catch (e: Exception) {
-                AIResult.Failure(failureMessage(e))
+                AIResult.Failure(failureMessage(e), failureKind(e))
             }
         }
     }
@@ -185,14 +185,15 @@ class GroqHelper @Inject constructor(
      * timed out" whatever the UI language. Cancellation never gets here - the callers
      * rethrow it first - so, unlike the web client, a timeout cannot pass for a cancel.
      */
-    private fun failureMessage(e: Exception): String =
-        if (isTimeout(e)) {
-            context.getString(R.string.ai_timeout)
-        } else {
-            val detail = e.message?.let { redactSensitiveKey(it) }
-                ?: context.getString(R.string.ai_no_response)
-            context.getString(R.string.ai_failed, detail)
-        }
+    private fun failureMessage(e: Exception): String = when {
+        e is HttpStatusException -> requireNotNull(e.message)
+        isTimeout(e) -> context.getString(R.string.ai_timeout)
+        e is IOException -> context.getString(R.string.ai_connection_failed)
+        else -> context.getString(R.string.ai_unreadable)
+    }
+
+    private fun failureKind(e: Exception): AIFailureKind =
+        if (e is HttpStatusException) failureKindForStatus(e.status) else AIFailureKind.GENERAL
 
     private suspend fun post(body: String, apiKey: String): String =
         postTo(ENDPOINT, body, apiKey, ::errorMessageWithRetryAfter)
@@ -257,21 +258,22 @@ class GroqHelper @Inject constructor(
     }.toString()
 
     /**
-     * Prefers the provider's own explanation over a bare status code.
-     *
-     * That explanation is passed through untranslated: it arrives in whatever
-     * language the API speaks, and inventing a German rendering of a sentence we did
-     * not write would be worse than showing the original.
+     * Maps transport status and recognized provider codes to localized messages.
+     * Raw upstream error text can contain learner input or request details.
      */
     private fun errorMessageWithRetryAfter(status: Int, body: String?, retryAfterSeconds: Long?): String =
-        detailFrom(body) ?: when (status) {
+        when (status) {
             401 -> context.getString(R.string.ai_key_rejected)
             429 -> if (retryAfterSeconds != null) {
                 context.getString(R.string.ai_rate_limited_seconds, retryAfterSeconds)
             } else {
                 context.getString(R.string.ai_rate_limited)
             }
-            else -> context.getString(R.string.ai_status, status)
+            else -> if (isModelUnavailable(body)) {
+                context.getString(R.string.ai_model_unavailable)
+            } else {
+                context.getString(R.string.ai_status, status)
+            }
         }
 
     /** Outcome of a conversational roleplay turn. */
@@ -308,7 +310,7 @@ class GroqHelper @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                RoleplayResult.Failure(failureMessage(e))
+                RoleplayResult.Failure(failureMessage(e), failureKind(e))
             }
         }
     }
@@ -348,7 +350,7 @@ class GroqHelper @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                RoleplayResult.Failure(failureMessage(e))
+                RoleplayResult.Failure(failureMessage(e), failureKind(e))
             }
         }
     }
@@ -699,8 +701,7 @@ class GroqHelper @Inject constructor(
                 if (connection.responseCode in 200..299) {
                     connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readBounded(MAX_SUCCESS_CHARS) }
                 } else {
-                    // The body carries the reason - an expired key, a retired model, a
-                    // rate limit - and all of them are worth putting in front of the user.
+                    // Known structured error codes supplement the HTTP status.
                     val errBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)
                         ?.use { it.readBounded(MAX_ERROR_CHARS) }
                     val retryAfterSeconds = if (connection.responseCode == 429) {
@@ -881,33 +882,14 @@ class GroqHelper @Inject constructor(
                 ?.optString("content")
                 .orEmpty()
 
-        private val GSK_KEY_REGEX = Regex("""gsk_[A-Za-z0-9_-]+""")
-        private val BEARER_TOKEN_REGEX = Regex("""Bearer\s+[A-Za-z0-9._-]+""", RegexOption.IGNORE_CASE)
+        internal fun failureKindForStatus(status: Int): AIFailureKind =
+            if (status == 401) AIFailureKind.INVALID_API_KEY else AIFailureKind.GENERAL
 
-        /** Scrubs API keys and bearer tokens from upstream error strings before display or logging. */
-        internal fun redactSensitiveKey(text: String): String =
-            text.replace(GSK_KEY_REGEX, "gsk_***")
-                .replace(BEARER_TOKEN_REGEX, "Bearer ***")
-
-        /** The provider's own error sentence, when the body carries one. */
-        internal fun detailFrom(body: String?): String? = body
-            ?.let { runCatching {
-                val err = JSONObject(it).optJSONObject("error")
-                val msg = err?.optString("message")?.trim()
-                val code = err?.optString("code")?.trim()
-                if (!msg.isNullOrBlank()) {
-                    val raw = if (code == "model_decommissioned" || code == "model_not_found" ||
-                        msg.contains("decommissioned", ignoreCase = true) ||
-                        msg.contains("does not exist or you do not have access to it", ignoreCase = true)
-                    ) {
-                        "The configured AI model is unavailable or retired. Please update MODEL_NAME. ($msg)"
-                    } else {
-                        msg
-                    }
-                    redactSensitiveKey(raw)
-                } else null
-            } }
-            ?.getOrNull()
+        internal fun isModelUnavailable(body: String?): Boolean {
+            if (body.isNullOrBlank()) return false
+            val code = runCatching { JSONObject(body).optJSONObject("error")?.optString("code") }.getOrNull()
+            return code == "model_decommissioned" || code == "model_not_found"
+        }
 
         /**
          * The model's answer, as JSON first and prefixed lines second.

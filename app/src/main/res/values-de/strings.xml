@@ -48,6 +48,7 @@
     <string name="transcript_type_placeholder">z. B. Wie geht es dir heute?</string>
     <string name="transcript_translate_typed">Übersetzen</string>
     <string name="transcript_section_translation">Übersetzung</string>
+    <string name="transcript_section_ai_translation">KI-Übersetzung</string>
     <string name="transcript_section_vocabulary">Wichtige Vokabeln</string>
     <string name="word_sheet_article">Artikel: %1$s</string>
     <string name="word_sheet_plural">Plural: %1$s</string>
@@ -193,12 +194,14 @@
     <string name="roleplay_start_speaking">Sprechen beginnen</string>
     <string name="roleplay_send_turn">Das Gesagte senden</string>
     <string name="roleplay_speak_message">Diese Antwort vorlesen</string>
-    <string name="roleplay_show_translation">Übersetzung zeigen</string>
-    <string name="roleplay_hide_translation">Übersetzung ausblenden</string>
+    <string name="roleplay_show_translation">KI-Übersetzung zeigen</string>
+    <string name="roleplay_hide_translation">KI-Übersetzung ausblenden</string>
     <string name="roleplay_retry">Erneut versuchen</string>
     <string name="roleplay_restart_session">Gespräch neu starten</string>
     <string name="roleplay_type_placeholder">Schreibe deine Nachricht auf Deutsch…</string>
     <string name="roleplay_send">Senden</string>
+    <string name="roleplay_restart_failed">Die Szene konnte nicht neu gestartet werden. Dein bisheriges Gespräch ist noch verfügbar.</string>
+    <string name="roleplay_turn_failed">Dieser Gesprächsbeitrag konnte nicht abgeschlossen werden. Versuche es erneut.</string>
     <string name="roleplay_restore_failed">Dein gespeichertes Gespräch konnte nicht geladen werden. Öffne diesen Bildschirm erneut – es wurde nichts gelöscht.</string>
     <string name="roleplay_no_key">Trage deinen Groq-API-Schlüssel in den Einstellungen ein, um KI-Rollenspiele zu üben.</string>
     <string name="roleplay_thinking_status">Denkt über eine Antwort nach…</string>
@@ -208,7 +211,7 @@
     <string name="roleplay_reset_confirm">Neu starten</string>
     <string name="practice_tab">Wiederholung</string>
     <string name="study_skip">Vorerst überspringen</string>
-    <string name="transcript_grammar_spotlight">Grammatik im Fokus</string>
+    <string name="transcript_grammar_spotlight">KI-Grammatikanalyse</string>
     <string name="transcript_listening_for">Erkennt: %1$s</string>
     <string name="detail_linguistic_connections">Sprachliche Verbindungen</string>
 
@@ -304,6 +307,8 @@
     <!-- Speech recognition -->
     <string name="speech_unavailable">Spracherkennung ist auf diesem Gerät nicht verfügbar.</string>
     <string name="speech_on_device_unavailable">Geräteinterne Spracherkennung ist auf diesem Gerät nicht verfügbar.</string>
+    <string name="speech_starting">Mikrofon wird gestartet…</string>
+    <string name="speech_cancel_start">Mikrofonstart abbrechen</string>
     <string name="speech_start_failed">Aufnahme konnte nicht gestartet werden. Versuche es erneut.</string>
     <string name="speech_error_audio">Mikrofon nicht verfügbar. Schließe andere Apps, die es benutzen, und versuche es erneut.</string>
     <string name="speech_error_client">Aufnahme konnte nicht gestartet werden. Versuche es erneut.</string>
@@ -324,13 +329,13 @@
 
     <!-- AI translation -->
     <string name="ai_no_key">Trage deinen Groq-API-Schlüssel in den Einstellungen ein, um Übersetzungen zu erhalten.</string>
-    <string name="ai_failed">Übersetzung fehlgeschlagen: %1$s</string>
-    <string name="ai_no_response">keine Antwort von Groq</string>
     <string name="ai_unreadable">Die Antwort war nicht lesbar. Versuche es erneut.</string>
     <string name="ai_cut_off">Die Antwort wurde abgeschnitten, bevor sie fertig war. Versuche einen kürzeren Satz.</string>
     <string name="ai_key_rejected">Dieser API-Schlüssel wurde abgelehnt. Prüfe ihn in den Einstellungen.</string>
     <string name="ai_rate_limited">Zu viele Anfragen im Moment. Versuche es in einer Minute erneut.</string>
     <string name="ai_rate_limited_seconds">Zu viele Anfragen im Moment. Versuche es in %1$d s erneut.</string>
+    <string name="ai_connection_failed">Groq ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="ai_model_unavailable">Das konfigurierte Groq-Modell ist für diese Anfrage nicht verfügbar.</string>
     <string name="ai_status">Der Dienst antwortete mit %1$d.</string>
     <string name="ai_input_blank">Eingabe darf nicht leer sein</string>
     <plurals name="ai_input_too_long">

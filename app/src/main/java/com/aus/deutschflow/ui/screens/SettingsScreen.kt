@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -77,18 +79,18 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         if (granted) viewModel.testNotification() else viewModel.onNotificationPermissionDenied()
     }
 
-    var apiKeyInput by rememberSaveable(hasApiKey) { mutableStateOf("") }
+    var apiKeyInput by remember(hasApiKey) { mutableStateOf("") }
     // Cleared once the key is stored, not on the tap: a save the Keystore refuses
     // leaves what the user typed in place to try again. See SettingsViewModel.apiKeySaved.
     LaunchedEffect(viewModel) {
         viewModel.apiKeySaved.collect { apiKeyInput = "" }
     }
-    var isApiKeyVisible by rememberSaveable { mutableStateOf(false) }
+    var isApiKeyVisible by remember { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showExportPassphraseDialog by rememberSaveable { mutableStateOf(false) }
     var showImportPassphraseDialog by rememberSaveable { mutableStateOf(false) }
-    var exportPassphrase by rememberSaveable { mutableStateOf("") }
-    var importPassphrase by rememberSaveable { mutableStateOf("") }
+    var exportPassphrase by remember { mutableStateOf("") }
+    var importPassphrase by remember { mutableStateOf("") }
     var pendingExportUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
     var pendingImportUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
 
@@ -279,7 +281,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     }
                 },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     if (apiKeyInput.isNotBlank()) {
                         viewModel.saveApiKey(apiKeyInput)
@@ -679,6 +681,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         label = { Text(stringResource(R.string.settings_backup_passphrase_import_hint)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -731,6 +734,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         label = { Text(stringResource(R.string.settings_backup_passphrase_import_hint)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

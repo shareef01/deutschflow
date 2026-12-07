@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.aus.deutschflow.TestPreferencesRule
 import com.aus.deutschflow.awaitCondition
 import com.aus.deutschflow.data.local.AppDatabase
+import com.aus.deutschflow.data.local.entities.RoleplayMessageEntity
 import com.aus.deutschflow.service.GroqHelper
 import com.aus.deutschflow.service.SpeechRecognizerHelper
 import com.aus.deutschflow.service.TTSHelper
@@ -72,6 +73,53 @@ class RoleplayViewModelTest {
             assertEquals(2, database.roleplayDao().getConversation().size)
         } finally {
             instrumentation.runOnMainSync { owner.clear(); tts?.shutdown() }
+            instrumentation.waitForIdleSync()
+            database.close()
+        }
+    }
+
+    @Test
+    fun returningAfterRestoreUsesTheRestoredConversationAndKeepsSparseTurns() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val dao = database.roleplayDao()
+        val owner = ViewModelStore()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        lateinit var viewModel: RoleplayViewModel
+        val tts = TTSHelper(context)
+        preferences.preferences.setAutoPlayEnabled(false)
+        val processor = object : VocabularyProcessor(GroqHelper(context)) {
+            override suspend fun continueRoleplay(userInput: String, history: List<Pair<String, String>>,
+                scenario: String, apiKey: String, learnerLevel: String?): GroqHelper.RoleplayResult =
+                GroqHelper.RoleplayResult.Success("Sehr gern", "Certainly")
+        }
+        try {
+            dao.insert(RoleplayMessageEntity(0, "bakery", "assistant", "Guten Morgen"))
+            instrumentation.runOnMainSync {
+                viewModel = RoleplayViewModel(context, GroqHelper(context), SpeechRecognizerHelper(context),
+                    preferences.preferences, tts, processor, dao)
+                owner.put("roleplay", viewModel)
+                viewModel.openScenarioIfEmpty("bakery")
+            }
+            assertTrue(awaitCondition { viewModel.conversationReady.value })
+            assertEquals(listOf("Guten Morgen"), viewModel.messages.value.map { it.content })
+
+            instrumentation.runOnMainSync { viewModel.onLeavingScreen() }
+            dao.deleteAll()
+            dao.insert(RoleplayMessageEntity(1, "cafe", "assistant", "Willkommen im Café"))
+            dao.insert(RoleplayMessageEntity(Int.MAX_VALUE, "cafe", "user", "Einen Kaffee, bitte"))
+            instrumentation.runOnMainSync { viewModel.openScenarioIfEmpty("bakery") }
+            assertTrue(awaitCondition { viewModel.conversationReady.value && viewModel.error.value != null })
+            assertEquals("cafe", viewModel.selectedScenario.value.id)
+            assertEquals(listOf("Willkommen im Café", "Einen Kaffee, bitte"),
+                viewModel.messages.value.map { it.content })
+
+            instrumentation.runOnMainSync { viewModel.retry() }
+            assertTrue(awaitCondition { viewModel.messages.value.size == 3 && !viewModel.isProcessing.value })
+            assertEquals(listOf("Willkommen im Café", "Einen Kaffee, bitte", "Sehr gern"),
+                dao.getConversation().map { it.content })
+        } finally {
+            instrumentation.runOnMainSync { owner.clear(); tts.shutdown() }
             instrumentation.waitForIdleSync()
             database.close()
         }

@@ -9,6 +9,10 @@ import com.aus.deutschflow.data.local.AppDatabase
 import com.aus.deutschflow.TestPreferencesRule
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
 import com.aus.deutschflow.data.local.entities.ReviewEventEntity
+import com.aus.deutschflow.data.local.entities.ActivityEntity
+import com.aus.deutschflow.data.local.entities.UserStatsEntity
+import com.aus.deutschflow.data.local.backup.BackupManager
+import org.json.JSONObject
 import com.aus.deutschflow.service.ReviewQuality
 import com.aus.deutschflow.service.SRSEngine
 import com.aus.deutschflow.service.TTSHelper
@@ -91,6 +95,35 @@ class StudyViewModelTest {
             database.reviewEventDao().getAllEvents().first().size == 2 && !viewModel.isSubmitting.value
         })
         assertEquals(2, database.reviewEventDao().getAllEvents().first().first().actualDays)
+    }
+
+    @Test
+    fun reviewAtImportedXpLimitsRemainsExportable() = runBlocking {
+        val date = LocalDate.now().toString()
+        database.userStatsDao().insertOrUpdate(UserStatsEntity(xp = 10_000_000))
+        database.activityDao().insertOrUpdate(ActivityEntity(date = date, xpGained = 99_997))
+        startSessionOf(1)
+        answerRevealed(ReviewQuality.GOOD)
+        assertTrue(awaitCondition {
+            database.reviewEventDao().getAllEventsList().isNotEmpty() && !viewModel.isSubmitting.value
+        })
+
+        val activity = requireNotNull(database.activityDao().getActivityForDate(date))
+        assertEquals(100_000, activity.xpGained)
+        val awards = JSONObject(requireNotNull(activity.xpAwardsJson))
+        assertEquals(3, awards.getInt(awards.keys().next()))
+        assertEquals(10_000_000, xp())
+
+        val backups = BackupManager(database, database.vocabularyDao(), database.transcriptDao(),
+            database.userStatsDao(), database.activityDao(), database.roleplayDao(), database.reviewEventDao())
+        val export = JSONObject(backups.exportBackup())
+        assertEquals(1, export.getJSONArray("reviewEvents").length())
+
+        val review = export.getJSONArray("reviewEvents").getJSONObject(0)
+        database.vocabularyDao().deleteById(review.getInt("vocabularyId"))
+        val afterDeletion = JSONObject(backups.exportBackup()).getJSONArray("reviewEvents").getJSONObject(0)
+        assertTrue(afterDeletion.isNull("vocabularyId"))
+        assertEquals(review.getString("remoteId"), afterDeletion.getString("remoteId"))
     }
 
     /** Seeds [count] words and starts a session over them. */

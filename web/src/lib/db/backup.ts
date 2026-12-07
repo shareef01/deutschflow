@@ -27,8 +27,10 @@ import { withFurthestScheduleOf } from "./repository";
  * the key travelled when it did not.
  */
 
-/** Bumped only if the shape changes in a way an older import cannot read. */
+/** Use v4 for ordinary exports so older clients can still restore them. */
 export const BACKUP_VERSION = 4;
+const LEGACY_XP_BACKUP_VERSION = 5;
+const MAX_PORTABLE_XP = 2_147_483_647;
 
 export const ENCRYPTED_BACKUP_FORMAT = "deutschflow-library-encrypted";
 export const ENCRYPTED_BACKUP_VERSION = 1;
@@ -85,9 +87,11 @@ export async function exportLibrary(db: DeutschFlowDB): Promise<LibraryBackup> {
       db.roleplayMessages.orderBy("position").toArray(),
     ]);
 
+    const hasLegacyXp = userStats.some((row) => row.xp > MAX_LIFETIME_XP)
+      || activityLog.some((row) => row.xpGained > MAX_DAILY_XP);
     const backup: LibraryBackup = {
       format: "deutschflow-library",
-      version: BACKUP_VERSION,
+      version: hasLegacyXp ? LEGACY_XP_BACKUP_VERSION : BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
       vocabulary: vocabulary.map((row) =>
         row.lastStudiedAt === undefined || validStudyTimestamp(row.lastStudiedAt)
@@ -167,8 +171,8 @@ function normalizeBackupEase(value: number): number {
 }
 
 const XP_AWARD_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const MAX_DAILY_XP = 100_000;
-const MAX_LIFETIME_XP = 10_000_000;
+export const MAX_DAILY_XP = 100_000;
+export const MAX_LIFETIME_XP = 10_000_000;
 
 function awardTotal(awards: Record<string, number> | undefined): number {
   return Object.values(awards ?? {}).reduce((sum, amount) => sum + amount, 0);
@@ -187,7 +191,8 @@ function mergeActivity(existing: ActivityEntry, incoming: ActivityEntry): Activi
     incoming.xpGained - awardTotal(incoming.xpAwards),
   );
   const xpGained = legacyXp + awardTotal(xpAwards);
-  if (xpGained > MAX_DAILY_XP) {
+  const dailyLimit = Math.max(existing.xpGained, incoming.xpGained) > MAX_DAILY_XP ? MAX_PORTABLE_XP : MAX_DAILY_XP;
+  if (xpGained > dailyLimit) {
     throw new ImportError("invalid", "Merged daily XP exceeds the backup limit.");
   }
   return {
@@ -351,7 +356,7 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
   if (typeof backup.version !== "number" || !Number.isInteger(backup.version) || backup.version <= 0) {
     throw new ImportError("invalid", "Invalid backup version.");
   }
-  if (backup.version > BACKUP_VERSION) {
+  if (backup.version > LEGACY_XP_BACKUP_VERSION) {
     throw new ImportError("newer", "That backup was made by a newer version of DeutschFlow.");
   }
 
@@ -486,11 +491,14 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
     }
   }
 
+  const lifetimeXpLimit = backup.version >= LEGACY_XP_BACKUP_VERSION ? MAX_PORTABLE_XP : MAX_LIFETIME_XP;
+  const dailyXpLimit = backup.version >= LEGACY_XP_BACKUP_VERSION ? MAX_PORTABLE_XP : MAX_DAILY_XP;
+
   for (const row of backup.userStats) {
     if (!isRecord(row)) {
       throw new ImportError("invalid", "User stats entry must be an object.");
     }
-    if (row.xp !== undefined && (!Number.isSafeInteger(row.xp) || (row.xp as number) < 0 || (row.xp as number) > MAX_LIFETIME_XP)) {
+    if (row.xp !== undefined && (!Number.isSafeInteger(row.xp) || (row.xp as number) < 0 || (row.xp as number) > lifetimeXpLimit)) {
       throw new ImportError("invalid", "Invalid user stats XP.");
     }
     if (row.streak !== undefined && (!Number.isSafeInteger(row.streak) || (row.streak as number) < 0 || (row.streak as number) > 10_000)) {
@@ -514,7 +522,7 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
       throw new ImportError("invalid", `Duplicate activity log date in backup: "${date}".`);
     }
     activityDates.add(date);
-    if (row.xpGained !== undefined && (!Number.isSafeInteger(row.xpGained) || (row.xpGained as number) < 0 || (row.xpGained as number) > MAX_DAILY_XP)) {
+    if (row.xpGained !== undefined && (!Number.isSafeInteger(row.xpGained) || (row.xpGained as number) < 0 || (row.xpGained as number) > dailyXpLimit)) {
       throw new ImportError("invalid", "Invalid activity log xpGained.");
     }
     if (row.xpAwards !== undefined) {
@@ -523,7 +531,7 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
       }
       let sum = 0;
       for (const [id, amount] of Object.entries(row.xpAwards)) {
-        if (!XP_AWARD_ID.test(id) || typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) {
+        if (!XP_AWARD_ID.test(id) || typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_DAILY_XP) {
           throw new ImportError("invalid", "Invalid XP award.");
         }
         sum += amount;
@@ -577,7 +585,8 @@ export function validateBackup(backup: unknown): asserts backup is LibraryBackup
       (scenario !== undefined && scenario !== row.scenario)) {
       throw new ImportError("invalid", "Invalid roleplay conversation.");
     }
-    validateStrings(row, ["content", "scenario", "translation"]);
+    validateStrings(row, ["content", "scenario"]);
+    if (row.translation !== null) validateStrings(row, ["translation"]);
     positions.add(row.position as number);
     scenario = row.scenario as string;
   }
@@ -1066,12 +1075,13 @@ async function applyImport(
     }
   }
 
+  const loggedXpLimit = allActivities.reduce((limit, day) => Math.max(limit, day.xpGained), MAX_LIFETIME_XP);
   await db.userStats.put({
     id: 1,
     xp: Math.max(
       current?.xp ?? 0,
       num(incoming?.xp, 0),
-      Math.min(MAX_LIFETIME_XP, allActivities.reduce((total, day) => total + day.xpGained, 0)),
+      Math.min(loggedXpLimit, allActivities.reduce((total, day) => total + day.xpGained, 0)),
     ),
     streak: mergedStreak,
     lastActivityTimestamp: mergedLastActivity,

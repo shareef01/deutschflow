@@ -176,6 +176,34 @@ class BackupManagerIntegrationTest {
     }
 
     @Test
+    fun legacyXpRoundTripMergesAwardIdsWithoutLosingOrDuplicatingXp() = runBlocking {
+        val today = LocalDate.now().toString()
+        val awardId = "a1111111-2222-4333-8444-555555555555"
+        val legacyDay = ActivityEntity(
+            date = today,
+            xpGained = 100_010,
+            xpAwardsJson = JSONObject().put(awardId, 10).toString(),
+        )
+        sourceDb.activityDao().insertOrUpdate(legacyDay)
+        sourceDb.userStatsDao().insertOrUpdate(UserStatsEntity(xp = 10_000_010))
+        targetDb.activityDao().addXp(today, 15)
+
+        val backup = JSONObject(sourceBackupManager.exportBackup())
+        assertEquals(5, backup.getInt("version"))
+        val oldFormat = JSONObject(backup.toString()).put("version", 4)
+        assertThrows(BackupException.InvalidFormat::class.java) { BackupManager.validateBackupJson(oldFormat) }
+        repeat(2) { targetBackupManager.importBackup(backup.toString()) }
+        targetDb.activityDao().addXp(today, 10)
+
+        val exportedAgain = JSONObject(targetBackupManager.exportBackup())
+        val day = exportedAgain.getJSONArray("activityLog").getJSONObject(0)
+        assertEquals(100_025, day.getInt("xpGained"))
+        assertEquals(10, day.getJSONObject("xpAwards").getInt(awardId))
+        assertEquals(2, day.getJSONObject("xpAwards").length())
+        assertEquals(10_000_010, exportedAgain.getJSONArray("userStats").getJSONObject(0).getInt("xp"))
+    }
+
+    @Test
     fun roundTripEncryptedBackup_restoresExactDataAndRelationships() = runBlocking {
         val now = System.currentTimeMillis()
         val vocabDao = sourceDb.vocabularyDao()
@@ -718,6 +746,9 @@ class BackupManagerIntegrationTest {
 
         val allReviews = targetDb.reviewEventDao().getAllEventsList()
         assertEquals(2, allReviews.size)
+
+        val reexported = JSONObject(targetBackupManager.exportBackup()).getJSONArray("reviewEvents")
+        assertTrue((0 until reexported.length()).all { reexported.getJSONObject(it).isNull("vocabularyId") })
 
         val archivedPlaceholder = targetDb.vocabularyDao().findByKey(ARCHIVED_VOCABULARY_KEY)
         assertNotNull("Archived placeholder must be created for recovered reviews", archivedPlaceholder)

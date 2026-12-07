@@ -89,6 +89,7 @@ fun PracticeScreen(
 private fun ShadowingMode(viewModel: PracticeViewModel) {
     val targetSentence by viewModel.targetSentence.collectAsStateWithLifecycle()
     val feedback by viewModel.feedback.collectAsStateWithLifecycle()
+    val isStarting by viewModel.isStarting.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val spokenText by viewModel.finalText.collectAsStateWithLifecycle()
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
@@ -264,6 +265,10 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
                 StepLabel(number = 2, text = stringResource(R.string.practice_speak))
 
                 when {
+                    isStarting -> Text(
+                        text = stringResource(R.string.speech_starting),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     // The words as they are recognised. This screen used to stay on
                     // "waiting" until the end, so speaking looked like nothing was
                     // happening.
@@ -325,11 +330,15 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
         val speakButton: @Composable (Modifier) -> Unit = { buttonModifier ->
             PrimaryActionButton(
                 text = stringResource(
-                    if (isListening) R.string.practice_evaluate else R.string.practice_speak
+                    when {
+                        isStarting -> R.string.speech_cancel_start
+                        isListening -> R.string.practice_evaluate
+                        else -> R.string.practice_speak
+                    }
                 ),
                 icon = {
                     Icon(
-                        imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                        imageVector = if (isStarting || isListening) Icons.Default.Stop else Icons.Default.Mic,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
@@ -343,7 +352,7 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
                 enabled = !isProcessing,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (isListening) {
+                    if (isStarting || isListening) {
                         viewModel.stopPractice()
                     } else if (!permissionRequestInProgress) {
                         requestMicrophone()
@@ -355,6 +364,7 @@ private fun ShadowingMode(viewModel: PracticeViewModel) {
         val nextButton: @Composable (Modifier) -> Unit = { buttonModifier ->
             SecondaryActionButton(
                 text = stringResource(R.string.practice_next),
+                enabled = !isStarting && !isListening && !isProcessing,
                 icon = {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.NavigateNext,

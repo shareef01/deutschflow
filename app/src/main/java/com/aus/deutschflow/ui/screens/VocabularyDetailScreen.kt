@@ -15,13 +15,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.aus.deutschflow.R
@@ -185,35 +188,46 @@ fun VocabularyDetailScreen(
             Spacer(modifier = Modifier.height(Spacing.lg))
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        val editLabel = stringResource(R.string.action_edit)
+        val deleteLabel = stringResource(R.string.action_delete)
+        val buttonLabelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+        val textMeasurer = rememberTextMeasurer()
+        val widestLabel = with(LocalDensity.current) {
+            maxOf(
+                textMeasurer.measure(editLabel, buttonLabelStyle, maxLines = 1).size.width,
+                textMeasurer.measure(deleteLabel, buttonLabelStyle, maxLines = 1).size.width
+            ).toDp()
+        }
+        val buttonPadding = ButtonDefaults.ContentPadding
+        val layoutDirection = LocalLayoutDirection.current
+        val minimumButtonWidth = widestLabel + 18.dp + Spacing.sm +
+            buttonPadding.calculateLeftPadding(layoutDirection) +
+            buttonPadding.calculateRightPadding(layoutDirection)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            maxItemsInEachRow = 2
         ) {
             GlassButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onEdit(item)
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).widthIn(min = minimumButtonWidth)
             ) {
                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(Spacing.sm))
-                Text(
-                    text = stringResource(R.string.action_edit),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(text = editLabel, style = buttonLabelStyle)
             }
             DestructiveActionButton(
-                text = stringResource(R.string.action_delete),
+                text = deleteLabel,
                 icon = { Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete(item)
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).widthIn(min = minimumButtonWidth)
             )
         }
     }

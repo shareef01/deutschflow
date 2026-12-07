@@ -15,7 +15,7 @@ import {
   ImportError,
   MAX_BACKUP_FILE_BYTES,
 } from "@/lib/db/backup";
-import { saveVocabulary, insertTranscript, rewardXp } from "@/lib/db/repository";
+import { saveVocabulary, insertTranscript, rewardXp, todayKey } from "@/lib/db/repository";
 import { translate } from "@/lib/i18n";
 
 /**
@@ -34,6 +34,36 @@ beforeEach(async () => {
 });
 
 describe("exportLibrary / importLibrary", () => {
+  it("round-trips legacy XP and merges identified awards without creating duplicates", async () => {
+    const date = todayKey();
+    const awardId = "a1111111-2222-4333-8444-555555555555";
+    await db.activityLog.add({ date, xpGained: 100_010, timestamp: Date.now(), xpAwards: { [awardId]: 10 } });
+    await db.userStats.put({ id: 1, xp: 10_000_010, streak: 1, lastActivityTimestamp: Date.now() });
+
+    const backup = await exportLibrary(db);
+    expect(backup.version).toBe(5);
+    expect(() => validateBackup({ ...backup, version: 4 })).toThrow(ImportError);
+    backup.roleplayMessages = [{
+      position: 0, scenario: "at_the_bakery", role: "user", content: "Ein Brot, bitte.",
+      translation: null, timestamp: Date.now(),
+    }];
+
+    const fresh = new DeutschFlowDB(`backup-test-${n++}`);
+    await fresh.open();
+    await rewardXp(fresh, 15);
+    await importLibrary(fresh, backup);
+    await importLibrary(fresh, backup);
+    await rewardXp(fresh);
+
+    const day = (await fresh.activityLog.get(date))!;
+    expect(day.xpGained).toBe(100_025);
+    expect(day.xpAwards?.[awardId]).toBe(10);
+    expect(Object.values(day.xpAwards ?? {}).sort()).toEqual([10, 15]);
+    expect((await fresh.userStats.get(1))?.xp).toBe(10_000_010);
+    expect(await fresh.roleplayMessages.toArray()).toMatchObject([{ content: "Ein Brot, bitte.", translation: undefined }]);
+    expect((await exportLibrary(fresh)).version).toBe(5);
+  });
+
   it("carries a mid-schedule card across with its SRS state intact", async () => {
     await saveVocabulary(db, { germanText: "die Übung", englishTranslation: "the exercise" });
     const saved = await db.vocabulary.toArray();

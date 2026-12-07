@@ -19,7 +19,7 @@
 - **Transcribe & analyze:** Speak (`de-DE`, `de-AT`, `de-CH`) or type German to get translations, grammar spotlights, and tappable word cards (article, plural, forms, example, pronunciation).
 - **Spaced repetition & library:** Save independent meanings per word and review with SM-2 flashcards, interval previews, XP, streaks, and a 12-week activity heatmap.
 - **Practice & roleplay:** Listen-and-repeat shadowing (honest word-recognition feedback, not a fake accent score) and CEFR-tuned AI roleplay scenarios by voice or text.
-- **Local-first & portable:** Data stays on-device with no analytics or ads. Both clients share one v4 backup format (plain JSON or passphrase-encrypted) and encrypt your Groq API key at rest (Android Keystore / WebCrypto AES-GCM).
+- **Local-first & portable:** Learning records are stored locally, with no analytics or ads. Both clients share one v4 backup format (plain JSON or passphrase-encrypted) and encrypt your Groq API key at rest (Android Keystore / WebCrypto AES-GCM).
 
 ## Screenshots
 
@@ -66,11 +66,11 @@ tools/  Repo checks: string parity, Kotlin↔CSS palette parity, and WCAG AA con
 
 ## Privacy, Portability & Verification
 
-- **On-device storage:** Room on Android (excluded from OS cloud backup) and IndexedDB on web. Only text sent for translation, word lookup, or roleplay goes to Groq using your own key.
+- **On-device storage:** Room on Android and IndexedDB on web. Android excludes learning data and settings from OS backup and device transfer. Groq receives submitted text and the relevant conversation context for AI features, using your own key. Android playback prefers offline voices and may use a network voice exposed by the device’s TTS engine.
 - **Cross-client backups:** Export/import plain or AES-GCM passphrase-encrypted archives between Android and web without API keys; see [`docs/BACKUP_FORMAT.md`](docs/BACKUP_FORMAT.md).
 - **CI:** [GitHub Actions](.github/workflows/build.yml) runs `python3 tools/audit_repo.py`, Android unit/lint/release/instrumented checks (API 31, 35, 36), and web lint/typecheck/unit/Playwright/axe-core suites.
 
-Further reading: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) · [`docs/SECURITY.md`](docs/SECURITY.md) · [`docs/portfolio-case-study.md`](docs/portfolio-case-study.md)
+Further reading: [Android audit](docs/ANDROID_AUDIT_REPORT.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Security](docs/SECURITY.md) · [Case study](docs/portfolio-case-study.md)
 
 ## License
 

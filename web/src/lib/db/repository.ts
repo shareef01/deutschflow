@@ -3,7 +3,7 @@ import type {
   RoleplayMessageEntry,
 } from "./schema";
 import { foldGermanKey, sameVocabularySense } from "./schema";
-import { requestPersistentStorage } from "./backup";
+import { MAX_DAILY_XP, MAX_LIFETIME_XP, requestPersistentStorage } from "./backup";
 
 /**
  * Repository — Room DAO transactions ported 1:1.
@@ -527,16 +527,18 @@ export function todayKey(now: Date = new Date()): string {
 
 export async function addActivityXp(db: DeutschFlowDB, amount: number): Promise<void> {
     const date = todayKey();
-    const award = { [crypto.randomUUID()]: amount };
     await db.transaction("rw", db.activityLog, async () => {
         const current = await db.activityLog.get(date);
+        const awarded = Math.min(amount, MAX_DAILY_XP - (current?.xpGained ?? 0));
+        if (awarded <= 0) return;
+        const award = { [crypto.randomUUID()]: awarded };
         if (current) {
             await db.activityLog.put({
-                ...current, xpGained: current.xpGained + amount,
+                ...current, xpGained: current.xpGained + awarded,
                 xpAwards: { ...current.xpAwards, ...award },
             });
         } else {
-            await db.activityLog.add({ date, xpGained: amount, timestamp: Date.now(), xpAwards: award });
+            await db.activityLog.add({ date, xpGained: awarded, timestamp: Date.now(), xpAwards: award });
         }
     });
 }
@@ -584,7 +586,7 @@ export async function rewardXp(db: DeutschFlowDB, points: number = XP_PER_CARD):
     const now = Date.now();
     const updated: UserStatsEntry = {
       ...stats,
-      xp: stats.xp + points,
+      xp: stats.xp + Math.min(points, Math.max(0, MAX_LIFETIME_XP - stats.xp)),
       streak: nextStreak(stats.streak, stats.lastActivityTimestamp, now),
       lastActivityTimestamp: now,
     };

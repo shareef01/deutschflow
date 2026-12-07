@@ -2,6 +2,7 @@ package com.aus.deutschflow.data.local.dao
 
 import androidx.room.*
 import com.aus.deutschflow.data.local.entities.ActivityEntity
+import com.aus.deutschflow.data.local.entities.MAX_DAILY_XP
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.util.UUID
@@ -30,12 +31,15 @@ interface ActivityDao {
     @Transaction
     suspend fun addXp(date: String, amount: Int) {
         val current = getActivityForDate(date)
+        val currentXp = current?.xpGained ?: 0
+        val awarded = minOf(amount, MAX_DAILY_XP - currentXp)
+        if (awarded <= 0) return
         val awards = current?.xpAwardsJson?.let(::JSONObject) ?: JSONObject()
-        awards.put(UUID.randomUUID().toString(), amount)
+        awards.put(UUID.randomUUID().toString(), awarded)
         if (current == null) {
-            insertOrUpdate(ActivityEntity(date = date, xpGained = amount, xpAwardsJson = awards.toString()))
+            insertOrUpdate(ActivityEntity(date = date, xpGained = awarded, xpAwardsJson = awards.toString()))
         } else {
-            insertOrUpdate(current.copy(xpGained = current.xpGained + amount, xpAwardsJson = awards.toString()))
+            insertOrUpdate(current.copy(xpGained = currentXp + awarded, xpAwardsJson = awards.toString()))
         }
     }
 

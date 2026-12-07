@@ -2,6 +2,7 @@ package com.aus.deutschflow.data.local.backup
 
 const val BACKUP_FORMAT = "deutschflow-library"
 const val CURRENT_BACKUP_VERSION = 4
+internal const val LEGACY_XP_BACKUP_VERSION = 5
 
 /**
  * Maximum supported size of unencrypted plaintext JSON backup library data.

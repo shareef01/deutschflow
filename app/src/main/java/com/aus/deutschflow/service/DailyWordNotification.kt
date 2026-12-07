@@ -49,7 +49,10 @@ class DailyWordNotification @Inject constructor(
      * and lint rejects the annotation on it.
      */
     suspend fun showNotification(): Int? {
-        if (!hasNotificationPermission()) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!hasNotificationPermission() || !manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) {
             return R.string.message_notifications_off
         }
 
@@ -73,10 +76,12 @@ class DailyWordNotification @Inject constructor(
             .setContentIntent(openWordIntent(vocab.id))
             .setAutoCancel(true)
 
-        val notificationManager: NotificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIFICATION_ID, builder.build())
-        return null
+        return try {
+            manager.notify(NOTIFICATION_ID, builder.build())
+            null
+        } catch (_: SecurityException) {
+            R.string.message_notifications_off
+        }
     }
 
     /**

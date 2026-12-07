@@ -2,18 +2,27 @@ package com.aus.deutschflow.ui.viewmodel
 
 import android.content.Context
 import android.database.sqlite.SQLiteFullException
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.aus.deutschflow.awaitCondition
 import com.aus.deutschflow.TestPreferencesRule
 import com.aus.deutschflow.data.local.AppDatabase
+import com.aus.deutschflow.data.local.KeystoreCipher
+import com.aus.deutschflow.data.local.PreferenceManager
 import com.aus.deutschflow.data.local.dao.VocabularyDao
 import com.aus.deutschflow.data.local.entities.VocabularyEntity
 import com.aus.deutschflow.service.AIResult
 import com.aus.deutschflow.service.GrammarNote
 import com.aus.deutschflow.service.GroqHelper
 import com.aus.deutschflow.service.SpeechRecognizerHelper
+import com.aus.deutschflow.service.SpeechRecognitionPlatformSeam
+import com.aus.deutschflow.service.DefaultSpeechRecognitionPlatformSeam
 import com.aus.deutschflow.service.TTSHelper
 import com.aus.deutschflow.service.VocabularyProcessor
 import com.aus.deutschflow.service.WordDetails
@@ -23,6 +32,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -36,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pins the rule that a failed translation must never reach the translation field.
@@ -199,6 +210,60 @@ class TranscriptViewModelTest {
             "the network went away",
             raced.wordDetailError.first()
         )
+    }
+
+    @Test
+    fun leavingDuringDialectReadCancelsMicrophoneStartAndAllowsRetry() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val owner = ViewModelStore()
+        val readingDialect = CompletableDeferred<Unit>()
+        val releasedDialect = CompletableDeferred<Unit>()
+        val readExited = CompletableDeferred<Unit>()
+        val dataStore = object : DataStore<Preferences> {
+            override val data = flow {
+                readingDialect.complete(Unit)
+                try {
+                    releasedDialect.await()
+                    emit(emptyPreferences())
+                } finally {
+                    readExited.complete(Unit)
+                }
+            }
+
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                error("This test only reads the dialect")
+        }
+        val starts = AtomicInteger()
+        val recognizer = SpeechRecognizerHelper(context).apply {
+            platformSeam = object : SpeechRecognitionPlatformSeam by DefaultSpeechRecognitionPlatformSeam {
+                override fun isOnDeviceRecognitionAvailable(context: Context): Boolean {
+                    starts.incrementAndGet()
+                    return false
+                }
+            }
+        }
+        val tts = TTSHelper(context)
+        val tested = TranscriptViewModel(recognizer, VocabularyProcessor(GroqHelper(context)),
+            database.vocabularyDao(), database.transcriptDao(), PreferenceManager(dataStore, KeystoreCipher()),
+            WidgetUpdater(context), tts)
+        try {
+            instrumentation.runOnMainSync {
+                owner.put("transcript", tested)
+                tested.startListening()
+            }
+            withTimeout(5_000) { readingDialect.await() }
+            instrumentation.runOnMainSync { tested.cancelListening() }
+            withTimeout(5_000) { readExited.await() }
+            releasedDialect.complete(Unit)
+            instrumentation.waitForIdleSync()
+            assertEquals(0, starts.get())
+
+            instrumentation.runOnMainSync { tested.startListening() }
+            assertTrue(awaitCondition { starts.get() == 1 })
+        } finally {
+            instrumentation.runOnMainSync { owner.clear(); tts.shutdown() }
+            instrumentation.waitForIdleSync()
+        }
     }
 
     /** A TranscriptViewModel over [processor], sharing this test's database and store. */

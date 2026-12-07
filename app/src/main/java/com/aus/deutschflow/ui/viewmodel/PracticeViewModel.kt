@@ -59,6 +59,7 @@ class PracticeViewModel @Inject constructor(
 
     val partialText: StateFlow<String> = speechRecognizerHelper.partialText
     val finalText: StateFlow<String> = speechRecognizerHelper.finalText
+    val isStarting: StateFlow<Boolean> = speechRecognizerHelper.isStarting
     val isListening: StateFlow<Boolean> = speechRecognizerHelper.isListening
     val isProcessing: StateFlow<Boolean> = speechRecognizerHelper.isProcessing
 
@@ -108,6 +109,9 @@ class PracticeViewModel @Inject constructor(
         // and errorState from its handler thread; collecting them here clears the gate
         // without polling. Recognition-only errorState (not the screen's combined
         // errorState) is used so a stale TTS error cannot drop the gate mid-attempt.
+        speechRecognizerHelper.isStarting
+            .onEach { if (it) startOrchestrator.release(currentAttempt) }
+            .launchIn(viewModelScope)
         speechRecognizerHelper.isListening
             .onEach { if (it) startOrchestrator.release(currentAttempt) }
             .launchIn(viewModelScope)
@@ -152,6 +156,7 @@ class PracticeViewModel @Inject constructor(
     }
 
     fun startPractice() {
+        if (isStarting.value || isListening.value || isProcessing.value) return
         val started = startOrchestrator.start(
             scope = viewModelScope,
             onStarted = { dialect ->
@@ -169,6 +174,7 @@ class PracticeViewModel @Inject constructor(
                 _startError.value = null
                 currentAttempt = attempt
                 _permissionDenied.value = false
+                speechRecognizerHelper.dismissError()
             },
         )
         if (started == null) {
@@ -178,6 +184,7 @@ class PracticeViewModel @Inject constructor(
     }
 
     fun stopPractice() {
+        startOrchestrator.cancel()
         speechRecognizerHelper.stopListening()
     }
 

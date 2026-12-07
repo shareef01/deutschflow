@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The settings DataStore holds the user's Groq API key. It is encrypted under a
-    key that lives in the Android Keystore and never leaves the device, so a copy
-    restored elsewhere would be undecryptable rather than dangerous - but it would
-    also be useless, and a store full of ciphertext nothing can read is worse than
-    no store at all. Excluded from both channels for that reason; everything else
-    Learning data can contain speech transcripts and roleplay conversations, so
-    it stays on the device too. Users can still explicitly back up the web
-    client; Android deliberately has no cloud-transfer path for this content.
+    Exclude Android settings and learning data from operating-system backup and
+    device transfer. The settings file contains Keystore-protected credentials, and
+    the database contains the learner's saved text. The user can explicitly export
+    a portable learning archive through Settings.
 -->
 <data-extraction-rules>
     <cloud-backup>

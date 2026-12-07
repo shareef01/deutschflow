@@ -78,6 +78,7 @@ fun TranscriptScreen(
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
     val finalText by viewModel.finalText.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
+    val isStarting by viewModel.isStarting.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val suggestedWords by viewModel.suggestedWords.collectAsStateWithLifecycle()
@@ -154,6 +155,7 @@ fun TranscriptScreen(
             partialText = partialText,
             finalText = finalText,
             translation = translation,
+            isStarting = isStarting,
             isListening = isListening,
             isBusy = isBusy,
             suggestedWords = suggestedWords,
@@ -218,6 +220,7 @@ private fun TranscriptContent(
     partialText: String,
     finalText: String,
     translation: String,
+    isStarting: Boolean,
     isListening: Boolean,
     isBusy: Boolean,
     suggestedWords: List<String>,
@@ -416,7 +419,7 @@ private fun TranscriptContent(
                         // Translation Section
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = stringResource(R.string.transcript_section_translation).uppercase(),
+                                text = stringResource(R.string.transcript_section_ai_translation).uppercase(),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -495,7 +498,7 @@ private fun TranscriptContent(
                         onTabSelected = { inputMode = InputMode.entries[it] },
                         // Typing mid-recording would hide the mic, the only stop control,
                         // while recognition carried on. Same lock as the web's switch.
-                        enabled = !isListening,
+                        enabled = !isStarting && !isListening,
                         modifier = tabsModifier.semantics { contentDescription = inputModeLabel }
                     )
                 }
@@ -520,6 +523,7 @@ private fun TranscriptContent(
                             )
                         } else {
                             SpeakControls(
+                                isStarting = isStarting,
                                 isListening = isListening,
                                 isBusy = isBusy,
                                 onStartListening = onStartListening,
@@ -559,6 +563,7 @@ private fun TranscriptContent(
                                 )
                             } else {
                                 SpeakControls(
+                                    isStarting = isStarting,
                                     isListening = isListening,
                                     isBusy = isBusy,
                                     onStartListening = onStartListening,
@@ -582,6 +587,7 @@ private fun TranscriptContent(
  */
 @Composable
 private fun SpeakControls(
+    isStarting: Boolean,
     isListening: Boolean,
     isBusy: Boolean,
     onStartListening: () -> Unit,
@@ -617,7 +623,11 @@ private fun SpeakControls(
 
             val interactionSource = remember { MutableInteractionSource() }
             val micLabel = stringResource(
-                if (isListening) R.string.transcript_stop else R.string.transcript_start
+                when {
+                    isStarting -> R.string.speech_cancel_start
+                    isListening -> R.string.transcript_stop
+                    else -> R.string.transcript_start
+                }
             )
 
             Box(
@@ -647,7 +657,7 @@ private fun SpeakControls(
                         indication = ripple(bounded = false)
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (isListening) onStopListening() else onStartListening()
+                        if (isStarting || isListening) onStopListening() else onStartListening()
                     }
                     .semantics {
                         role = Role.Button
@@ -656,7 +666,7 @@ private fun SpeakControls(
                 contentAlignment = Alignment.Center
             ) {
                 val iconTint = if (isListening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
-                if (isBusy) {
+                if (isBusy || isStarting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         color = iconTint,
@@ -676,7 +686,11 @@ private fun SpeakControls(
     val hintText: @Composable () -> Unit = {
         Text(
             text = stringResource(
-                if (isListening) R.string.transcript_stop else R.string.transcript_idle_hint
+                when {
+                    isStarting -> R.string.speech_starting
+                    isListening -> R.string.transcript_stop
+                    else -> R.string.transcript_idle_hint
+                }
             ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -3,116 +3,133 @@ package com.aus.deutschflow.service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.aus.deutschflow.R
 import com.aus.deutschflow.awaitCondition
 import java.util.concurrent.Executor
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Regression for the stopped-during-support-check window, driven through the real
- * helper on a real main looper.
- *
- * On API 33+ [SpeechRecognizerHelper.startListening] sets `isListening` to true and
- * then waits for the asynchronous `checkRecognitionSupport` answer. If the user stops
- * during that window, `stopListening()` raises `isProcessing` - but no recognizer was
- * ever started, so no terminal callback will ever lower it again. The support answer,
- * when it finally arrives, belongs to a session the user stopped: it must clear the
- * flag, not merely drop the callback as if the session had been superseded.
- *
- * The failure mode is what makes this worth a device: `isProcessing` stranded true
- * leaves the Transcript screen's `isBusy` stuck - mic disabled, busy indicator up,
- * phase pinned to `TRANSCRIBING`. The pure decision is unit-tested by
- * [com.aus.deutschflow.service.SupportCallbackActionTest]; this proves the live helper
- * actually unwinds the flag.
- *
- * The platform seam captures the support callback instead of running it, which is the
- * only way to hold the asynchronous window open deterministically and stop inside it.
- * Only `destroy()` is ever reached on the recognizer - the stopped path never attaches
- * a listener or starts anything - so a normally-created instance is inert here. Skipped
- * below API 33, where the check does not exist and the branch is not taken.
- */
 @RunWith(AndroidJUnit4::class)
 class SpeechRecognizerHelperSupportAbortTest {
-
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @Test
-    fun stopWhileTheSupportCheckIsOut_clearsProcessing() = runBlocking {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return@runBlocking
+    fun stopDuringSupportCheckDoesNotWaitForPlatformCallback() = checkPendingSupport(stop = true)
+
+    @Test
+    fun missingSupportCallbackTimesOutAndLateAnswerIsIgnored() = checkPendingSupport(stop = false)
+
+    @Test
+    fun startupWaitsForReadyAndStopBeforeReadyIgnoresLateCallback() = runBlocking {
+        val session = Session(holdSupport = false)
+        val helper = session.helper
+        try {
+            instrumentation.runOnMainSync { helper.startListening("de-DE") }
+            assertTrue(awaitCondition { session.listener != null && helper.isStarting.value })
+            assertFalse(helper.isListening.value)
+
+            val abandoned = requireNotNull(session.listener)
+            instrumentation.runOnMainSync { helper.stopListening() }
+            assertTrue(awaitCondition { !helper.isStarting.value })
+            instrumentation.runOnMainSync { abandoned.onReadyForSpeech(null) }
+            assertFalse(helper.isListening.value)
+            assertFalse(helper.isProcessing.value)
+
+            instrumentation.runOnMainSync { helper.startListening("de-DE") }
+            assertTrue(awaitCondition { session.listener !== abandoned && helper.isStarting.value })
+            instrumentation.runOnMainSync { requireNotNull(session.listener).onReadyForSpeech(null) }
+            assertTrue(helper.isListening.value)
+            assertFalse(helper.isStarting.value)
+        } finally {
+            session.close()
         }
+    }
 
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-
-        // Built on the main thread, as the platform requires. Never driven - the
-        // stopped session only ever destroys it - so binding a real service here
-        // costs nothing and keeps the platform signature honest.
-        val recognizer = arrayOfNulls<SpeechRecognizer>(1)
-        instrumentation.runOnMainSync {
-            recognizer[0] = SpeechRecognizer.createSpeechRecognizer(context)
+    @Test
+    fun startupTimesOutWhenTheEngineNeverReportsReady() = runBlocking {
+        val session = Session(holdSupport = false)
+        val helper = session.helper
+        try {
+            instrumentation.runOnMainSync { helper.startListening("de-DE") }
+            assertTrue(awaitCondition { session.listener != null && helper.isStarting.value })
+            val expected = context.getString(R.string.speech_start_failed)
+            assertTrue(awaitCondition(timeoutMs = 14_000) { helper.errorState.value == expected })
+            instrumentation.runOnMainSync { requireNotNull(session.listener).onReadyForSpeech(null) }
+            assertFalse(helper.isStarting.value)
+            assertFalse(helper.isListening.value)
+            assertEquals(expected, helper.errorState.value)
+        } finally {
+            session.close()
         }
-        if (recognizer[0] == null) {
-            return@runBlocking
-        }
+    }
 
-        val captured = arrayOfNulls<(SupportResult) -> Unit>(1)
-        val seam = object : SpeechRecognitionPlatformSeam {
-            override fun isOnDeviceRecognitionAvailable(context: Context) = true
-
-            override fun createOnDeviceRecognizer(context: Context): SpeechRecognizer =
-                requireNotNull(recognizer[0])
-
-            override fun checkRecognitionSupport(
-                recognizer: SpeechRecognizer,
-                intent: Intent,
-                executor: Executor,
-                callback: (SupportResult) -> Unit
-            ) {
-                // Hold the answer instead of delivering it: models the async window
-                // the user can stop inside.
-                captured[0] = callback
+    private fun checkPendingSupport(stop: Boolean) = runBlocking {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val session = Session(holdSupport = true)
+        val helper = session.helper
+        try {
+            instrumentation.runOnMainSync { helper.startListening("de-DE") }
+            assertTrue(awaitCondition { helper.isStarting.value && session.support != null })
+            assertFalse(helper.isListening.value)
+            if (stop) {
+                instrumentation.runOnMainSync { helper.stopListening() }
+                assertTrue(awaitCondition { !helper.isStarting.value && !helper.isProcessing.value })
+            } else {
+                val expected = context.getString(R.string.speech_start_failed)
+                assertTrue(awaitCondition(timeoutMs = 14_000) { helper.errorState.value == expected })
             }
 
-            override fun triggerModelDownload(recognizer: SpeechRecognizer, intent: Intent) = Unit
+            val errorBeforeCallback = helper.errorState.value
+            instrumentation.runOnMainSync { requireNotNull(session.support)(SupportResult.Unsupported) }
+            assertFalse(helper.isStarting.value)
+            assertFalse(helper.isListening.value)
+            assertFalse(helper.isProcessing.value)
+            assertEquals(errorBeforeCallback, helper.errorState.value)
+        } finally {
+            session.close()
+        }
+    }
+
+    private inner class Session(private val holdSupport: Boolean) : SpeechRecognitionPlatformSeam {
+        val helper = SpeechRecognizerHelper(context).also { it.platformSeam = this }
+        @Volatile var listener: RecognitionListener? = null
+        @Volatile var support: ((SupportResult) -> Unit)? = null
+
+        override fun isOnDeviceRecognitionAvailable(context: Context) = true
+
+        // The helper creates and destroys a real object, but the test supplies its callbacks.
+        override fun createOnDeviceRecognizer(context: Context): SpeechRecognizer =
+            SpeechRecognizer.createSpeechRecognizer(context)
+
+        override fun checkRecognitionSupport(
+            recognizer: SpeechRecognizer,
+            intent: Intent,
+            executor: Executor,
+            callback: (SupportResult) -> Unit
+        ) {
+            if (holdSupport) support = callback else callback(SupportResult.Supported(isInstalled = true))
         }
 
-        val helper = SpeechRecognizerHelper(context)
-        helper.platformSeam = seam
+        override fun triggerModelDownload(recognizer: SpeechRecognizer, intent: Intent) = Unit
 
-        instrumentation.runOnMainSync { helper.startListening("de-DE") }
-        assertTrue(
-            "the mic should open before the support answer arrives",
-            awaitCondition { helper.isListening.value }
-        )
-        assertTrue(
-            "the support check should have been issued",
-            awaitCondition { captured[0] != null }
-        )
+        override fun startRecognition(recognizer: SpeechRecognizer, intent: Intent, listener: RecognitionListener) {
+            this.listener = listener
+        }
 
-        // Stop while the capability check is still outstanding.
-        instrumentation.runOnMainSync { helper.stopListening() }
-        assertTrue(
-            "stop should leave the session processing",
-            awaitCondition { !helper.isListening.value && helper.isProcessing.value }
-        )
-
-        // The answer now lands for a session that was stopped before it could start.
-        instrumentation.runOnMainSync { captured[0]?.invoke(SupportResult.Supported(isInstalled = true)) }
-
-        assertTrue(
-            "a stopped session must not be left processing forever",
-            awaitCondition { !helper.isProcessing.value }
-        )
-        assertFalse(helper.isProcessing.value)
-
-        instrumentation.runOnMainSync { helper.destroy() }
+        fun close() {
+            instrumentation.runOnMainSync { helper.destroy() }
+            instrumentation.waitForIdleSync()
+        }
     }
 }

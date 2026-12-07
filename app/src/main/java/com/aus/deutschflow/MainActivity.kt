@@ -54,7 +54,11 @@ class MainActivity : ComponentActivity() {
         // Only on a fresh start. A recreated Activity (rotation, process death) still
         // carries the launching intent, and reopening its word would yank the user
         // back to it from wherever they had moved on to.
-        if (savedInstanceState == null) pendingWordId = wordIdFrom(intent)
+        pendingWordId = if (savedInstanceState == null) {
+            wordIdFrom(intent)
+        } else {
+            savedInstanceState.getInt(STATE_PENDING_WORD_ID).takeIf { it > 0 }
+        }
 
         // The read-aloud voice follows the dialect chosen in Settings, including a
         // change made while the app is open. Cheap: setDialect ignores repeats and
@@ -78,6 +82,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingWordId?.let { outState.putInt(STATE_PENDING_WORD_ID, it) }
+        super.onSaveInstanceState(outState)
+    }
+
     /** A tap while the app is already open arrives here (FLAG_ACTIVITY_SINGLE_TOP). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -92,6 +101,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val STATE_PENDING_WORD_ID = "pendingWordId"
+
         /** The vocabulary id to open, carried by the notification's and widget's intents. */
         const val EXTRA_WORD_ID = "com.aus.deutschflow.extra.WORD_ID"
 

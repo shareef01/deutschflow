@@ -42,6 +42,7 @@ class TranscriptViewModel @Inject constructor(
 
     val partialText: StateFlow<String> = speechRecognizerHelper.partialText
     val finalText: StateFlow<String> = speechRecognizerHelper.finalText
+    val isStarting: StateFlow<Boolean> = speechRecognizerHelper.isStarting
     val isListening: StateFlow<Boolean> = speechRecognizerHelper.isListening
     val errorState: StateFlow<String?> = speechRecognizerHelper.errorState
     val ttsError: StateFlow<String?> = ttsHelper.error
@@ -252,16 +253,20 @@ class TranscriptViewModel @Inject constructor(
      * had it.
      */
     private var utteranceToken = 0
+    private var microphoneStart: Job? = null
 
     fun startListening() {
+        if (microphoneStart?.isActive == true || isStarting.value || isListening.value ||
+            speechRecognizerHelper.isProcessing.value || _isTranslating.value
+        ) return
         _permissionDenied.value = false
         utteranceToken++
         // Guarded: the recogniser reports its own failures through errorState, but
         // a throw before it gets that far - or from the DataStore read of the
         // dialect - used to escape a bare launch and kill the process.
-        launchGuarded(TAG) {
-            clearResult()
+        microphoneStart = launchGuarded(TAG, onError = { speechRecognizerHelper.reportStartFailure() }) {
             val dialect = preferenceManager.selectedDialect.first()
+            clearResult()
             ttsHelper.stop()
             speechRecognizerHelper.startListening(dialect)
         }
@@ -281,6 +286,7 @@ class TranscriptViewModel @Inject constructor(
      * then and a refused submit keeps what the user typed.
      */
     fun submitTypedText(text: String): Boolean {
+        if (microphoneStart?.isActive == true || isStarting.value) return false
         val utterance = typedUtterance(
             text,
             isListening = speechRecognizerHelper.isListening.value,
@@ -314,6 +320,8 @@ class TranscriptViewModel @Inject constructor(
 
     /** Called when the screen leaves composition or the app is backgrounded. */
     fun cancelListening() {
+        microphoneStart?.cancel()
+        microphoneStart = null
         speechRecognizerHelper.cancel()
     }
 

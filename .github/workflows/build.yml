@@ -316,7 +316,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.android == 'true'
     # Pinned for the same reason as `build`: an emulator job is the last place to
-    # absorb an unannounced OS change, and API 31/35/36 are the platforms under test,
+    # absorb an unannounced OS change, and API 31/35/36/37 are the platforms under test,
     # not the host image.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -330,21 +330,22 @@ jobs:
           - name: API 31 full suite
             api-level: 31
             script: ./gradlew connectedDebugAndroidTest --console=plain
-          # The top of the range runs the version-gated contract instead. Oldest and
-          # newest supported, not every level between: the point is to catch a
-          # platform-version gate (POST_NOTIFICATIONS, data-extraction rules, the
-          # on-device recogniser) behaving differently at the two ends.
+          # Newer versions run the platform contracts for notifications, data
+          # extraction rules and on-device recognition.
           - name: API 35 platform smoke
             api-level: 35
             script: >-
               ./gradlew connectedDebugAndroidTest --console=plain
               -Pandroid.testInstrumentationRunnerArguments.class=com.aus.deutschflow.service.ModernPlatformContractTest,com.aus.deutschflow.service.OnDeviceRecognitionTest
-          # Newest stable platform, and the closest emulator to targetSdk 37: there is
-          # no API 37 system image to run against yet, so 36 is the frontier. Kept
-          # alongside 35 because the two are where a current platform change lands
-          # first, and a smoke job is cheap next to the full suite.
           - name: API 36 platform smoke
             api-level: 36
+            script: >-
+              ./gradlew connectedDebugAndroidTest --console=plain
+              -Pandroid.testInstrumentationRunnerArguments.class=com.aus.deutschflow.service.ModernPlatformContractTest,com.aus.deutschflow.service.OnDeviceRecognitionTest
+          - name: API 37 platform smoke
+            api-level: '37.1'
+            system-image-api-level: '37.0'
+            target: google_apis_playstore
             script: >-
               ./gradlew connectedDebugAndroidTest --console=plain
               -Pandroid.testInstrumentationRunnerArguments.class=com.aus.deutschflow.service.ModernPlatformContractTest,com.aus.deutschflow.service.OnDeviceRecognitionTest
@@ -370,10 +371,9 @@ jobs:
       - name: Run instrumented tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          # minSdk. The floor is where a migration is most likely to behave
-          # differently from the developer's own device.
           api-level: ${{ matrix.api-level }}
-          target: aosp_atd
+          system-image-api-level: ${{ matrix.system-image-api-level || matrix.api-level }}
+          target: ${{ matrix.target || 'aosp_atd' }}
           arch: x86_64
           profile: pixel_2
           disable-animations: true
@@ -383,6 +383,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: instrumented-results-${{ matrix.api-level }}
+          name: instrumented-results-${{ matrix.system-image-api-level || matrix.api-level }}
           path: app/build/reports/androidTests/
           if-no-files-found: ignore

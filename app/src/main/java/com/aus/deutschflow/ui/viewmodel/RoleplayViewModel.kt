@@ -66,7 +66,7 @@ class RoleplayViewModel @Inject constructor(
     /** Whether a Groq API key is configured, so the composer stays disabled until setup is complete. */
     val hasApiKey: StateFlow<Boolean> = preferenceManager.apiKey
         .map { it.isNotBlank() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val ttsError: StateFlow<String?> = ttsHelper.error
 
@@ -81,7 +81,9 @@ class RoleplayViewModel @Inject constructor(
     private val _permissionDenied = MutableStateFlow(false)
     val permissionDenied: StateFlow<Boolean> = _permissionDenied
 
+    val isStarting: StateFlow<Boolean> = speechRecognizerHelper.isStarting
     val isListening: StateFlow<Boolean> = speechRecognizerHelper.isListening
+    val isRecognizing: StateFlow<Boolean> = speechRecognizerHelper.isProcessing
     val partialText: StateFlow<String> = speechRecognizerHelper.partialText
     val errorState: StateFlow<String?> = speechRecognizerHelper.errorState
 
@@ -100,6 +102,9 @@ class RoleplayViewModel @Inject constructor(
             .onEach { text -> sendInput(text) }
             .launchIn(viewModelScope)
 
+        speechRecognizerHelper.isStarting
+            .onEach { if (it) startOrchestrator.release(currentAttempt) }
+            .launchIn(viewModelScope)
         speechRecognizerHelper.isListening
             .onEach { if (it) startOrchestrator.release(currentAttempt) }
             .launchIn(viewModelScope)
@@ -114,7 +119,7 @@ class RoleplayViewModel @Inject constructor(
             .map { it.isNotBlank() }
             .distinctUntilChanged()
             .onEach { configured ->
-                if (configured && _errorNeedsSettings.value && !_isProcessing.value) {
+                if (configured && _conversationReady.value && _errorNeedsSettings.value && !_isProcessing.value) {
                     _error.value = null
                     _errorNeedsSettings.value = false
                     if (_messages.value.isEmpty()) startOpeningTurn()
@@ -129,67 +134,48 @@ class RoleplayViewModel @Inject constructor(
     )
     val selectedScenario: StateFlow<RoleplayScenario> = _selectedScenario
 
-    /**
-     * Set when the read itself failed, which is not the same thing as an empty
-     * conversation. The two used to be one value - a failed read became
-     * `emptyList()` - and [openScenarioIfEmpty] then concluded there was nothing to
-     * come back to, opened a new scene, and deleted the saved conversation in the
-     * process. A read that could not run now stops that path instead.
-     */
-    private var restoreFailed = false
+    private val _conversationReady = MutableStateFlow(false)
+    val conversationReady: StateFlow<Boolean> = _conversationReady
 
-    /**
-     * Reads the saved conversation back.
-     *
-     * The chat used to be StateFlow and nothing else, so process death lost it -
-     * on the one screen where the user routinely stops to compose a sentence, and
-     * where the thing lost is the model's half of a conversation rather than
-     * anything they could retype. Everything that decides whether to open a *new*
-     * scene joins this first; see [openScenarioIfEmpty].
-     */
-    private val restore: Job = launchGuarded(TAG) {
-        val saved = try {
-            roleplayDao.getConversation()
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not read the saved conversation", e)
-            restoreFailed = true
-            return@launchGuarded
-        }
-        if (saved.isNotEmpty() && _messages.value.isEmpty()) {
-            val rawScenario = saved.first().scenario
+    private var restoreJob: Job? = null
+    private var failedRestartScenario: String? = null
+
+    /** Refresh on entry because Settings can restore or erase rows while this ViewModel is retained. */
+    fun openScenarioIfEmpty(scenarioId: String) {
+        if (restoreJob?.isActive == true || _isProcessing.value) return
+        _conversationReady.value = false
+        if (_error.value == context.getString(R.string.roleplay_restore_failed)) _error.value = null
+        restoreJob = launchGuarded(TAG, onError = {
+            _errorNeedsSettings.value = false
+            _error.value = context.getString(R.string.roleplay_restore_failed)
+        }) {
+            val saved = roleplayDao.getConversationForEditing()
+            val restored = saved.map { ChatMessage(it.role, it.content, it.translation) }
+            val rawScenario = saved.firstOrNull()?.scenario ?: scenarioId
             val matched = RoleplayScenarioCatalog.findByIdOrTitle(rawScenario)
             currentScenarioId = matched?.id ?: rawScenario
             _selectedScenario.value = matched ?: RoleplayScenarioCatalog.DEFAULT_SCENARIO
-            _messages.value = saved.map { ChatMessage(it.role, it.content, it.translation) }
-        }
-    }
-
-    /**
-     * Opens the scenario [scenarioId] only if there is nothing to come back to.
-     *
-     * The screen cannot make this decision itself: it composes before the restore
-     * has run, sees an empty list, and would start a new scene over the saved one.
-     * Joining the restore here rather than exposing a loading flag keeps the two
-     * from racing at all - a flag would still leave the screen reading `messages`
-     * and `isRestoring` from two independently-conflated collectors.
-     */
-    fun openScenarioIfEmpty(scenarioId: String) {
-        // Guarded: joining the restore cannot rethrow (it is supervised), but a
-        // bare launch here had no handler at all if that ever changed.
-        launchGuarded(TAG) {
-            restore.join()
-            if (restoreFailed) {
-                // Opening a scene here would delete the rows this read could not see.
-                _error.value = context.getString(R.string.roleplay_restore_failed)
-                return@launchGuarded
+            if (restored != _messages.value) {
+                failedRestartScenario = null
+                _error.value = null
+                _errorNeedsSettings.value = false
             }
-            if (_messages.value.isEmpty() && !_isProcessing.value) startSession(scenarioId)
+            // The key collector may have observed a Settings change while this screen was stopped.
+            if (_errorNeedsSettings.value && preferenceManager.apiKey.first().isNotBlank()) {
+                _error.value = null
+                _errorNeedsSettings.value = false
+            }
+            _messages.value = restored
+            _conversationReady.value = true
+            if (restored.isEmpty() && _error.value == null) startOpeningTurn()
+            if (restored.lastOrNull()?.role == "user" && _error.value == null) {
+                _error.value = context.getString(R.string.ai_cancelled)
+            }
         }
     }
 
     fun selectScenario(scenario: RoleplayScenario) {
         if (scenario.id == _selectedScenario.value.id && _messages.value.isNotEmpty()) return
-        _selectedScenario.value = scenario
         startSession(scenario.id)
     }
 
@@ -217,31 +203,28 @@ class RoleplayViewModel @Inject constructor(
         val sceneGeneration = ++turnGeneration
         turnJob?.cancel()
         turnJob = null
-        _isProcessing.value = false
+        restoreJob?.cancel()
+        _isProcessing.value = true
+        failedRestartScenario = null
+        _error.value = null
+        _errorNeedsSettings.value = false
 
-        launchGuarded(TAG) {
-            // The restore is the other writer of `_messages`, and on a cold open its
-            // first database read can finish after this call. Joining it here is what
-            // puts the two in order: the read lands first, then this scene replaces
-            // it. Without the join the read installed the previous conversation into
-            // the scene just opened - rewinding `currentScenarioId`, so the picker
-            // snapped back - and this scene's opening line was then written under the
-            // old id, while the rows it had already deleted stayed deleted.
-            restore.join()
+        turnJob = launchGuarded(TAG, onError = {
+            if (sceneGeneration == turnGeneration) {
+                _isProcessing.value = false
+                failedRestartScenario = scenarioId
+                _error.value = context.getString(R.string.roleplay_restart_failed)
+            }
+        }) {
+            roleplayDao.deleteAll()
             if (sceneGeneration != turnGeneration) return@launchGuarded
-
             val matched = RoleplayScenarioCatalog.findByIdOrTitle(scenarioId)
             currentScenarioId = matched?.id ?: scenarioId
             _selectedScenario.value = matched ?: RoleplayScenarioCatalog.DEFAULT_SCENARIO
             _messages.value = emptyList()
-            _error.value = null
-            _errorNeedsSettings.value = false
-
-            // Sequenced, not fired alongside: the clear and the first turn's write
-            // both touch this table, and a delete that landed second would take the
-            // new scene's opening line with it.
-            write { roleplayDao.deleteAll() }
-            if (sceneGeneration == turnGeneration) startOpeningTurn()
+            _conversationReady.value = true
+            _isProcessing.value = false
+            startOpeningTurn()
         }
     }
 
@@ -276,18 +259,12 @@ class RoleplayViewModel @Inject constructor(
         )
     }
 
-    /**
-     * The scene-setting text the model is shown for [id].
-     *
-     * Identity is the id; the model still needs the descriptive title, so it is
-     * resolved back here. A conversation whose scenario is no longer shipped falls
-     * back to the stored value, so the model keeps whatever context there is rather
-     * than an empty scenario slot.
-     */
+    /** Use catalog instructions even when an archive contains an unknown scenario ID. */
     private fun promptScenario(id: String): String =
-        RoleplayScenarioCatalog.findByIdOrTitle(id)?.title ?: id
+        (RoleplayScenarioCatalog.findByIdOrTitle(id) ?: RoleplayScenarioCatalog.DEFAULT_SCENARIO).title
 
     fun startListening() {
+        if (isStarting.value || isListening.value || speechRecognizerHelper.isProcessing.value || _isProcessing.value) return
         val started = startOrchestrator.start(
             scope = viewModelScope,
             onStarted = { dialect ->
@@ -327,6 +304,9 @@ class RoleplayViewModel @Inject constructor(
 
     /** Abandon pending replies as well as current audio when this screen leaves. */
     fun onLeavingScreen() {
+        restoreJob?.cancel()
+        restoreJob = null
+        _conversationReady.value = false
         cancelListening()
         val interrupted = _isProcessing.value
         turnGeneration++
@@ -342,11 +322,21 @@ class RoleplayViewModel @Inject constructor(
      * finishes automatically or the user presses Stop, without rereading old finalText.
      */
     fun stopListeningAndSend() {
+        startOrchestrator.cancel()
         speechRecognizerHelper.stopListening()
     }
 
     /** Re-sends the turn that failed, so a failed opening line is recoverable. */
     fun retry() {
+        if (_isProcessing.value) return
+        if (!_conversationReady.value && _error.value == context.getString(R.string.roleplay_restore_failed)) {
+            openScenarioIfEmpty(_selectedScenario.value.id)
+            return
+        }
+        failedRestartScenario?.let {
+            startSession(it)
+            return
+        }
         val last = _messages.value.lastOrNull()
         if (last?.role == "user") {
             // Nothing to unsave: sendInput appends the same turn back at the same
@@ -359,13 +349,14 @@ class RoleplayViewModel @Inject constructor(
         }
     }
 
+    private fun reportTurnFailure(turn: Int) {
+        if (turn == turnGeneration) _error.value = context.getString(R.string.roleplay_turn_failed)
+    }
+
     private fun recordFailure(failure: GroqHelper.RoleplayResult.Failure) {
         _error.value = failure.message
         _errorNeedsSettings.value = failure.kind == AIFailureKind.MISSING_API_KEY ||
-            failure.kind == AIFailureKind.INVALID_API_KEY ||
-            failure.message == context.getString(R.string.ai_key_rejected) ||
-            failure.message == context.getString(R.string.roleplay_no_key) ||
-            failure.message == context.getString(R.string.ai_no_key)
+            failure.kind == AIFailureKind.INVALID_API_KEY
     }
 
     fun startOpeningTurn() {
@@ -378,14 +369,8 @@ class RoleplayViewModel @Inject constructor(
             .takeLast(MAX_HISTORY_TURNS)
             .map { it.role to it.content }
 
-        // Guarded: the processor's own failures arrive as RoleplayResult.Failure
-        // and reach _error, but a throw before that - the DataStore read of the
-        // key, or the TTS call - used to escape a bare launch and kill the
-        // process. _error holds prose built from resources by GroqHelper, and no
-        // existing string fits an unexpected failure here, so it is log-only; the
-        // spinner still clears in finally.
         val turn = ++turnGeneration
-        turnJob = launchGuarded(TAG) {
+        turnJob = launchGuarded(TAG, onError = { reportTurnFailure(turn) }) {
             try {
                 val apiKey = preferenceManager.apiKey.first()
                 val cefr = preferenceManager.selectedCefrLevel.first().trim().ifBlank { null }
@@ -418,8 +403,8 @@ class RoleplayViewModel @Inject constructor(
 
     fun sendInput(userInput: String) {
         val trimmed = userInput.trim()
-        if (trimmed.isEmpty()) return
-        if (_isProcessing.value) return
+        if (trimmed.isEmpty() || isStarting.value || isListening.value) return
+        if (_isProcessing.value || speechRecognizerHelper.isProcessing.value) return
         _isProcessing.value = true
         _error.value = null
         _errorNeedsSettings.value = false
@@ -430,13 +415,10 @@ class RoleplayViewModel @Inject constructor(
 
         _messages.value += ChatMessage("user", trimmed)
 
-        // Guarded, for the same reason as startOpeningTurn: failures the processor
-        // knows about reach _error; a throw from the preference reads or TTS did
-        // not, and took the process down. Log-only; the spinner clears in finally.
         val turn = ++turnGeneration
-        turnJob = launchGuarded(TAG) {
-            _messages.value.lastOrNull()?.let { persist(it, _messages.value.size - 1) }
+        turnJob = launchGuarded(TAG, onError = { reportTurnFailure(turn) }) {
             try {
+                _messages.value.lastOrNull()?.let { persist(it, _messages.value.size - 1) }
                 val apiKey = preferenceManager.apiKey.first()
                 val cefr = preferenceManager.selectedCefrLevel.first().trim().ifBlank { null }
                     ?: _selectedScenario.value.cefrLevel

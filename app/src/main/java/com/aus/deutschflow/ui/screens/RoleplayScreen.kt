@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aus.deutschflow.data.model.RoleplayScenario
 import com.aus.deutschflow.data.model.RoleplayScenarioCatalog
@@ -50,7 +51,6 @@ import com.aus.deutschflow.ui.components.GlassTextField
 import com.aus.deutschflow.ui.components.GlassmorphicCard
 import com.aus.deutschflow.ui.components.isAtConversationBottom
 import kotlinx.coroutines.launch
-import com.aus.deutschflow.ui.components.OnLeavingScreen
 import com.aus.deutschflow.ui.theme.*
 import com.aus.deutschflow.ui.viewmodel.ChatMessage
 import com.aus.deutschflow.ui.viewmodel.RoleplayViewModel
@@ -64,8 +64,11 @@ fun RoleplayScreen(
     onOpenAppSettings: () -> Unit = {}
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val conversationReady by viewModel.conversationReady.collectAsStateWithLifecycle()
+    val isStarting by viewModel.isStarting.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val isProcessing by viewModel.isProcessing.collectAsStateWithLifecycle()
+    val isRecognizing by viewModel.isRecognizing.collectAsStateWithLifecycle()
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val errorNeedsSettings by viewModel.errorNeedsSettings.collectAsStateWithLifecycle()
@@ -121,11 +124,6 @@ fun RoleplayScreen(
     // Used by the "jump to latest" control.
     val scope = rememberCoroutineScope()
 
-    // The ViewModel is scoped to the saved back stack entry, so tab switches and
-    // backgrounding would otherwise leave the recogniser holding the microphone
-    // behind whatever screen the user moved on to.
-    OnLeavingScreen { viewModel.onLeavingScreen() }
-
     /**
      * Whether the conversation should follow its own tail.
      *
@@ -169,9 +167,10 @@ fun RoleplayScreen(
     // to the ViewModel: the saved conversation is read asynchronously, so this
     // composes while `messages` is still empty and used to start a new scene over
     // the one the user left.
-    LaunchedEffect(Unit) {
+    LifecycleStartEffect(viewModel) {
         viewModel.dismissTtsError()
         viewModel.openScenarioIfEmpty(selectedScenario.id)
+        onStopOrDispose { viewModel.onLeavingScreen() }
     }
 
     // imePadding: the composer is at the bottom, and the keyboard would cover it.
@@ -192,7 +191,7 @@ fun RoleplayScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     Column(
                         modifier = Modifier
-                            .clickable(enabled = !isProcessing) { showScenarioMenu = true }
+                            .clickable(enabled = conversationReady && !isProcessing) { showScenarioMenu = true }
                             .padding(vertical = 4.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -267,7 +266,7 @@ fun RoleplayScreen(
                     // reply to the *old* scene arrived as the new scene's first
                     // message, with no greeting before it. The web port disables the
                     // button for the same reason.
-                    enabled = !isProcessing,
+                    enabled = conversationReady && !isProcessing,
                     // No explicit size: below 48dp it also shrank the touch target,
                     // which IconButton otherwise keeps at the accessible minimum.
                 ) {
@@ -402,13 +401,14 @@ fun RoleplayScreen(
         }
 
         RoleplayComposer(
+            isStarting = isStarting,
             isListening = isListening,
-            isProcessing = isProcessing,
-            composerEnabled = hasApiKey && !(errorNeedsSettings && messages.isEmpty()),
+            isProcessing = isProcessing || isRecognizing,
+            composerEnabled = conversationReady && hasApiKey && !(errorNeedsSettings && messages.isEmpty()),
             partialText = partialText,
             onMicClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                if (isListening) viewModel.stopListeningAndSend()
+                if (isStarting || isListening) viewModel.stopListeningAndSend()
                 else if (!permissionRequestInProgress) requestMicThenListen()
             },
             onSend = { text ->
@@ -541,6 +541,7 @@ private fun ScenarioBrief(scenario: RoleplayScenario) {
  */
 @Composable
 private fun RoleplayComposer(
+    isStarting: Boolean,
     isListening: Boolean,
     isProcessing: Boolean,
     composerEnabled: Boolean,
@@ -549,7 +550,7 @@ private fun RoleplayComposer(
     onSend: (String) -> Unit
 ) {
     var typedText by rememberSaveable { mutableStateOf("") }
-    val canSend = composerEnabled && typedText.isNotBlank() && !isProcessing && !isListening
+    val canSend = composerEnabled && typedText.isNotBlank() && !isProcessing && !isStarting && !isListening
     val send = {
         if (canSend) {
             onSend(typedText)
@@ -558,7 +559,11 @@ private fun RoleplayComposer(
     }
     val placeholder = stringResource(R.string.roleplay_type_placeholder)
     val micLabel = stringResource(
-        if (isListening) R.string.roleplay_send_turn else R.string.roleplay_start_speaking
+        when {
+            isStarting -> R.string.speech_cancel_start
+            isListening -> R.string.roleplay_send_turn
+            else -> R.string.roleplay_start_speaking
+        }
     )
 
     Surface(
@@ -571,9 +576,10 @@ private fun RoleplayComposer(
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.md, vertical = Spacing.sm)
         ) {
-            if (isListening) {
+            if (isStarting || isListening) {
                 Text(
-                    text = partialText.ifBlank { stringResource(R.string.practice_waiting) },
+                    text = if (isStarting) stringResource(R.string.speech_starting)
+                    else partialText.ifBlank { stringResource(R.string.practice_waiting) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (partialText.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface,
@@ -596,7 +602,7 @@ private fun RoleplayComposer(
                     )
                 ) {
                     Icon(
-                        imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                        imageVector = if (isStarting || isListening) Icons.Default.Stop else Icons.Default.Mic,
                         contentDescription = micLabel
                     )
                 }
@@ -607,7 +613,7 @@ private fun RoleplayComposer(
                         .weight(1f)
                         .semantics { contentDescription = placeholder },
                     placeholder = placeholder,
-                    enabled = composerEnabled && !isListening,
+                    enabled = composerEnabled && !isStarting && !isListening,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Send

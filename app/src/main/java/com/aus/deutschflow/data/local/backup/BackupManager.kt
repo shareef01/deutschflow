@@ -27,12 +27,10 @@ import javax.inject.Singleton
 private fun normalizeBackupEase(value: Double): Double =
     if (value == 1.3f.toDouble()) 1.3 else value
 
-private const val MAX_DAILY_XP = 100_000
-private const val MAX_LIFETIME_XP = 10_000_000
 private const val MAX_STUDY_CLOCK_SKEW_MS = 86_400_000L
 private val xpAwardId = Regex("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 
-private fun JSONObject.awardTotal(): Int = keys().asSequence().sumOf { getInt(it) }
+private fun JSONObject.awardTotal(): Long = keys().asSequence().sumOf { getLong(it) }
 
 private fun mergeActivity(existing: ActivityEntity, incoming: ActivityEntity): ActivityEntity {
     val awards = existing.xpAwardsJson?.let(::JSONObject) ?: JSONObject()
@@ -46,14 +44,16 @@ private fun mergeActivity(existing: ActivityEntity, incoming: ActivityEntity): A
         awards.put(id, amount)
     }
     val mergedXp = legacyXp + awards.awardTotal()
-    if (mergedXp > MAX_DAILY_XP) {
+    val dailyLimit = if (maxOf(existing.xpGained, incoming.xpGained) > MAX_DAILY_XP) Int.MAX_VALUE else MAX_DAILY_XP
+    if (mergedXp > dailyLimit) {
         throw BackupException.InvalidFormat("Merged daily XP exceeds the backup limit.")
     }
+    val dailyXp = mergedXp.toInt()
     return existing.copy(
-        xpGained = mergedXp,
+        xpGained = dailyXp,
         timestamp = when {
-            mergedXp == existing.xpGained && existing.xpGained > incoming.xpGained -> existing.timestamp
-            mergedXp == incoming.xpGained && incoming.xpGained > existing.xpGained -> incoming.timestamp
+            dailyXp == existing.xpGained && existing.xpGained > incoming.xpGained -> existing.timestamp
+            dailyXp == incoming.xpGained && incoming.xpGained > existing.xpGained -> incoming.timestamp
             else -> maxOf(existing.timestamp, incoming.timestamp)
         },
         xpAwardsJson = awards.takeIf { it.length() > 0 }?.toString(),
@@ -116,7 +116,6 @@ class BackupManager private constructor(
         val activityLog: List<ActivityEntity>,
         val roleplay: List<RoleplayMessageEntity>,
         val reviewEvents: List<ReviewEventEntity>,
-        val archivedVocabId: Int?,
     )
 
     private suspend fun readExportSnapshot(): ExportSnapshot = ExportSnapshot(
@@ -126,11 +125,10 @@ class BackupManager private constructor(
         activityDao.getAllActivity(),
         roleplayDao.getConversation(),
         reviewEventDao.getAllEventsList(),
-        vocabularyDao.findByKey(ARCHIVED_VOCABULARY_KEY)?.id,
     )
 
     suspend fun exportBackup(passphrase: CharArray? = null): String = withContext(Dispatchers.IO) {
-        val (vocabulary, transcripts, userStats, activityLog, roleplay, reviewEvents, archivedVocabId) =
+        val (vocabulary, transcripts, userStats, activityLog, roleplay, reviewEvents) =
             if (database != null) {
                 database.withTransaction { readExportSnapshot() }
             } else {
@@ -146,9 +144,11 @@ class BackupManager private constructor(
             }
         }
 
+        val exportedVocabularyIds = vocabulary.mapTo(HashSet()) { it.id }
         val backupObj = JSONObject().apply {
             put("format", BACKUP_FORMAT)
-            put("version", CURRENT_BACKUP_VERSION)
+            val hasLegacyXp = (userStats?.xp ?: 0) > MAX_LIFETIME_XP || activityLog.any { it.xpGained > MAX_DAILY_XP }
+            put("version", if (hasLegacyXp) LEGACY_XP_BACKUP_VERSION else CURRENT_BACKUP_VERSION)
             val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
@@ -226,12 +226,8 @@ class BackupManager private constructor(
                 reviewEvents.forEach { item ->
                     put(JSONObject().apply {
                         put("id", item.id)
-                        val exportedVocabId = if (archivedVocabId != null && item.vocabularyId == archivedVocabId) {
-                            JSONObject.NULL
-                        } else {
-                            item.vocabularyId
-                        }
-                        put("vocabularyId", exportedVocabId)
+                        val linkedId = item.vocabularyId.takeIf { it in exportedVocabularyIds }
+                        put("vocabularyId", linkedId ?: JSONObject.NULL)
                         put("rating", item.rating)
                         put("scheduledDays", item.scheduledDays)
                         put("actualDays", item.actualDays)
@@ -555,7 +551,8 @@ class BackupManager private constructor(
         val allActivity = activityDao.getAllActivity()
         val activeActivity = allActivity.filter { it.xpGained > 0 }
         val allDates = activeActivity.map { it.date }
-        val loggedXp = allActivity.sumOf { it.xpGained.toLong() }.coerceAtMost(MAX_LIFETIME_XP.toLong()).toInt()
+        val loggedXpLimit = maxOf(MAX_LIFETIME_XP, allActivity.maxOfOrNull { it.xpGained } ?: 0)
+        val loggedXp = allActivity.sumOf { it.xpGained.toLong() }.coerceAtMost(loggedXpLimit.toLong()).toInt()
         val latestActiveTimestamp = activeActivity.maxOfOrNull { it.timestamp } ?: 0L
         mergedLastActivity = maxOf(mergedLastActivity, latestActiveTimestamp)
         val finalStreak = if (allDates.isNotEmpty()) {
@@ -950,7 +947,7 @@ class BackupManager private constructor(
             if (version <= 0) {
                 throw BackupException.InvalidFormat("Invalid backup version.")
             }
-            if (version > CURRENT_BACKUP_VERSION) {
+            if (version > LEGACY_XP_BACKUP_VERSION) {
                 throw BackupException.UnsupportedVersion("Backup was made by a newer version of DeutschFlow.")
             }
 
@@ -1049,11 +1046,14 @@ class BackupManager private constructor(
                 transcriptContent.add(contentKey)
             }
 
+            val lifetimeXpLimit = if (version >= LEGACY_XP_BACKUP_VERSION) Int.MAX_VALUE else MAX_LIFETIME_XP
+            val dailyXpLimit = if (version >= LEGACY_XP_BACKUP_VERSION) Int.MAX_VALUE else MAX_DAILY_XP
+
             // Validate userStats
             for (i in 0 until statsArray.length()) {
                 val row = statsArray.optJSONObject(i) ?: throw BackupException.InvalidFormat("User stats item must be an object.")
-                requireOptionalInt(row, "xp", 0, 0, MAX_LIFETIME_XP, "Invalid XP in stats.")
-                requireOptionalInt(row, "streak", 0, 0, 10_000, "Invalid streak in stats.")
+                requireOptionalInt(row, "xp", 0, 0, lifetimeXpLimit, "Invalid XP in stats.")
+                requireOptionalInt(row, "streak", 0, 0, MAX_STREAK, "Invalid streak in stats.")
                 requireOptionalLong(row, "lastActivityTimestamp", 0L, 0L, MAX_FUTURE_TIMESTAMP, "Invalid timestamp in stats.")
             }
 
@@ -1070,12 +1070,12 @@ class BackupManager private constructor(
                     throw BackupException.InvalidFormat("Duplicate calendar date in activity log: \"$date\".")
                 }
                 activityDates.add(date)
-                val xpGained = requireOptionalInt(row, "xpGained", 0, 0, MAX_DAILY_XP, "Invalid xpGained in activity log.")
+                val xpGained = requireOptionalInt(row, "xpGained", 0, 0, dailyXpLimit, "Invalid xpGained in activity log.")
                 requireOptionalLong(row, "timestamp", 0L, 0L, MAX_FUTURE_TIMESTAMP, "Invalid timestamp in activity log.")
                 if (row.has("xpAwards")) {
                     val awards = row.optJSONObject("xpAwards")?.takeIf { version >= 3 }
                         ?: throw BackupException.InvalidFormat("Invalid XP awards.")
-                    var awardXp = 0
+                    var awardXp = 0L
                     for (id in awards.keys()) {
                         val amount = (awards.opt(id) as? Number)?.toDouble()
                         if (!xpAwardId.matches(id) || amount == null ||

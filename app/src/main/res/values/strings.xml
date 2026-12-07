@@ -40,6 +40,7 @@
     <string name="transcript_type_placeholder">e.g. Wie geht es dir heute?</string>
     <string name="transcript_translate_typed">Translate</string>
     <string name="transcript_section_translation">Translation</string>
+    <string name="transcript_section_ai_translation">AI translation</string>
     <string name="transcript_section_vocabulary">Key Vocabulary</string>
     <!-- Elapsed recording time, m:ss. -->
     <string name="transcript_elapsed">%1$d:%2$02d</string>
@@ -187,12 +188,14 @@
     <string name="roleplay_start_speaking">Start speaking</string>
     <string name="roleplay_send_turn">Send message</string>
     <string name="roleplay_speak_message">Play response aloud</string>
-    <string name="roleplay_show_translation">Show translation</string>
-    <string name="roleplay_hide_translation">Hide translation</string>
+    <string name="roleplay_show_translation">Show AI translation</string>
+    <string name="roleplay_hide_translation">Hide AI translation</string>
     <string name="roleplay_retry">Try again</string>
     <string name="roleplay_restart_session">Restart conversation</string>
     <string name="roleplay_type_placeholder">Type your message in German…</string>
     <string name="roleplay_send">Send</string>
+    <string name="roleplay_restart_failed">Couldn\'t restart the scene. Your previous conversation is still available.</string>
+    <string name="roleplay_turn_failed">Couldn\'t finish this turn. Try again.</string>
     <string name="roleplay_restore_failed">Couldn\'t load your saved conversation. Reopen this screen to try again - nothing was deleted.</string>
     <string name="roleplay_no_key">Add your Groq API key in Settings to practice AI roleplay conversations.</string>
     <string name="roleplay_thinking_status">Thinking of a reply…</string>
@@ -202,7 +205,7 @@
     <string name="roleplay_reset_confirm">Start new</string>
     <string name="practice_tab">Repetition</string>
     <string name="study_skip">Skip card</string>
-    <string name="transcript_grammar_spotlight">Grammar Spotlight</string>
+    <string name="transcript_grammar_spotlight">AI grammar spotlight</string>
     <string name="transcript_listening_for">German · %1$s</string>
     <string name="detail_linguistic_connections">Linguistic Connections</string>
 
@@ -309,6 +312,8 @@
     <!-- Speech recognition -->
     <string name="speech_unavailable">Speech recognition isn\'t available on this device.</string>
     <string name="speech_on_device_unavailable">On-device speech recognition isn\'t available on this device.</string>
+    <string name="speech_starting">Starting microphone…</string>
+    <string name="speech_cancel_start">Cancel microphone setup</string>
     <string name="speech_start_failed">Couldn\'t start recording. Try again.</string>
     <string name="speech_error_audio">Microphone unavailable. Close anything else using it and try again.</string>
     <string name="speech_error_client">Recording couldn\'t start. Try again.</string>
@@ -329,13 +334,13 @@
 
     <!-- AI translation -->
     <string name="ai_no_key">Add your Groq API key in Settings to get real-time translations.</string>
-    <string name="ai_failed">Translation failed: %1$s</string>
-    <string name="ai_no_response">No response from AI service.</string>
     <string name="ai_unreadable">Couldn\'t read the response. Try again.</string>
     <string name="ai_cut_off">The answer was cut off before it finished. Try a shorter sentence.</string>
     <string name="ai_key_rejected">The API key was rejected. Please check it in Settings.</string>
     <string name="ai_rate_limited">Too many requests right now. Try again in a minute.</string>
     <string name="ai_rate_limited_seconds">Too many requests right now. Try again in %1$ds.</string>
+    <string name="ai_connection_failed">Could not reach Groq. Check your connection and try again.</string>
+    <string name="ai_model_unavailable">The configured Groq model is unavailable for this request.</string>
     <string name="ai_status">The service answered with code %1$d.</string>
     <string name="ai_input_blank">Input cannot be blank</string>
     <plurals name="ai_input_too_long">

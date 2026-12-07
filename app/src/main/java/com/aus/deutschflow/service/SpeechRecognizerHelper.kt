@@ -73,44 +73,6 @@ object SpeechCapabilityDecider {
 }
 
 /**
- * What an asynchronous [RecognitionSupportCallback] answer means for the live session.
- *
- * A single guard used to answer two different questions at once -
- * `sessionGeneration != currentSession || !_isListening.value` - and treated every
- * rejection as "drop and forget". That is right for the first condition and wrong for
- * the second: a session the user *stopped* while the capability check was still in
- * flight never attached a listener, so nothing will ever lower the "processing" flag
- * [SpeechRecognizerHelper.stopListening] raised, and the screen stays busy until the
- * next start. Naming the two cases is what lets [ABORT] clear that flag while [DROP]
- * leaves a superseding session's state untouched.
- *
- * Pure, so the distinction is testable on the JVM - the same seam pattern as
- * [SpeechCapabilityDecider].
- */
-internal enum class SupportCallbackAction {
-    /** The live session's answer: attach the listener and start recognition. */
-    START,
-
-    /** Superseded by a newer session, which now owns the shared state: drop silently. */
-    DROP,
-
-    /** Stopped while the check was in flight: no result is coming, so clear the flag. */
-    ABORT
-}
-
-internal fun supportCallbackAction(
-    sessionGeneration: Long,
-    callbackSession: Long,
-    isListening: Boolean
-): SupportCallbackAction = when {
-    // Superseding wins even when the newer session is itself not listening: it owns
-    // the shared state, so neither destroy nor a flag reset may run on its behalf.
-    sessionGeneration != callbackSession -> SupportCallbackAction.DROP
-    !isListening -> SupportCallbackAction.ABORT
-    else -> SupportCallbackAction.START
-}
-
-/**
  * Result of querying on-device language support on Android 13+ (API 33+).
  */
 sealed interface SupportResult {
@@ -133,6 +95,10 @@ interface SpeechRecognitionPlatformSeam {
         callback: (SupportResult) -> Unit
     )
     fun triggerModelDownload(recognizer: SpeechRecognizer, intent: Intent)
+    fun startRecognition(recognizer: SpeechRecognizer, intent: Intent, listener: RecognitionListener) {
+        recognizer.setRecognitionListener(listener)
+        recognizer.startListening(intent)
+    }
 }
 
 internal object DefaultSpeechRecognitionPlatformSeam : SpeechRecognitionPlatformSeam {
@@ -279,6 +245,9 @@ class SpeechRecognizerHelper @Inject constructor(
     private val _finalText = MutableStateFlow("")
     val finalText: StateFlow<String> = _finalText.asStateFlow()
 
+    private val _isStarting = MutableStateFlow(false)
+    val isStarting: StateFlow<Boolean> = _isStarting.asStateFlow()
+
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
 
@@ -318,6 +287,17 @@ class SpeechRecognizerHelper @Inject constructor(
     )
     val results: SharedFlow<String> = deliveryBus.results
 
+    private var awaitingSupport = false
+    private val startupTimeout = Runnable {
+        if (_isStarting.value) {
+            sessionGeneration++
+            teardownRecognizer()
+            _isListening.value = false
+            _isProcessing.value = false
+            reportStartFailure()
+        }
+    }
+
     fun startListening(languageTag: String = DEFAULT_LANGUAGE) {
         mainHandler.post {
             currentLanguage = languageTag
@@ -325,15 +305,15 @@ class SpeechRecognizerHelper @Inject constructor(
                 sessionGeneration++
                 val currentSession = sessionGeneration
 
-                speechRecognizer?.cancel()
-                speechRecognizer?.destroy()
-                speechRecognizer = null
+                teardownRecognizer()
 
                 // Cleared before the availability check, not after it.
                 _partialText.value = ""
                 _finalText.value = ""
+                _rmsLevel.value = 0f
                 _errorState.value = null
                 _isProcessing.value = false
+                _isListening.value = false
 
                 // Explicit on-device check: NEVER fall back to generic/cloud recognizer.
                 if (!platformSeam.isOnDeviceRecognitionAvailable(context)) {
@@ -342,33 +322,20 @@ class SpeechRecognizerHelper @Inject constructor(
                     return@post
                 }
 
-                _isListening.value = true
+                _isStarting.value = true
+                mainHandler.postDelayed(startupTimeout, STARTUP_TIMEOUT_MS)
 
                 val recognizer = platformSeam.createOnDeviceRecognizer(context)
+                speechRecognizer = recognizer
                 val intent = buildIntent(languageTag)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    awaitingSupport = true
                     platformSeam.checkRecognitionSupport(recognizer, intent, HandlerExecutor(mainHandler)) { supportResult ->
-                        // Decide what this asynchronous answer means for the live session
-                        // before it touches anything. A callback from a dead session must
-                        // be turned away whatever happens next; a stopped one has state of
-                        // its own to unwind.
-                        when (supportCallbackAction(sessionGeneration, currentSession, _isListening.value)) {
-                            SupportCallbackAction.DROP -> {
-                                recognizer.destroy()
-                                return@checkRecognitionSupport
-                            }
-                            SupportCallbackAction.ABORT -> {
-                                // Stop arrived while the check was still out, so the mic
-                                // never opened and no listener will ever fire. Nothing
-                                // else will lower the "processing" flag stopListening
-                                // raised - leaving it up strands the screen busy.
-                                recognizer.destroy()
-                                _isProcessing.value = false
-                                return@checkRecognitionSupport
-                            }
-                            SupportCallbackAction.START -> Unit
+                        if (currentSession != sessionGeneration || !awaitingSupport) {
+                            return@checkRecognitionSupport
                         }
+                        awaitingSupport = false
 
                         // This callback runs on the main handler AFTER the enclosing
                         // try-catch in startListening has already exited, so an
@@ -380,47 +347,40 @@ class SpeechRecognizerHelper @Inject constructor(
                             when (supportResult) {
                                 is SupportResult.Supported -> {
                                     if (supportResult.isInstalled) {
-                                        recognizer.setRecognitionListener(buildRecognitionListener(currentSession))
-                                        recognizer.startListening(intent)
-                                        speechRecognizer = recognizer
+                                        platformSeam.startRecognition(recognizer, intent, buildRecognitionListener(currentSession))
                                     } else {
                                         // Language model downloadable: trigger fetch, do not record prematurely
                                         _isListening.value = false
                                         _errorState.value = context.getString(R.string.speech_error_language_unavailable)
                                         platformSeam.triggerModelDownload(recognizer, intent)
-                                        recognizer.destroy()
+                                        teardownRecognizer()
                                     }
                                 }
                                 is SupportResult.Unsupported -> {
                                     // Language permanently unsupported on this device
                                     _isListening.value = false
                                     _errorState.value = context.getString(R.string.speech_error_language_unsupported)
-                                    recognizer.destroy()
+                                    teardownRecognizer()
                                 }
                                 is SupportResult.Error -> {
                                     // On support query error, attempt direct start with error listener
-                                    recognizer.setRecognitionListener(buildRecognitionListener(currentSession))
-                                    recognizer.startListening(intent)
-                                    speechRecognizer = recognizer
+                                    platformSeam.startRecognition(recognizer, intent, buildRecognitionListener(currentSession))
                                 }
                             }
                         } catch (e: Exception) {
                             Log.e(TAG, "Could not start recognition after support check", e)
-                            // This recognizer never became speechRecognizer, so
-                            // nothing else will ever tear it down.
-                            recognizer.destroy()
+                            teardownRecognizer()
                             _errorState.value = context.getString(R.string.speech_start_failed)
                             _isListening.value = false
                             _isProcessing.value = false
                         }
                     }
                 } else {
-                    recognizer.setRecognitionListener(buildRecognitionListener(currentSession))
-                    recognizer.startListening(intent)
-                    speechRecognizer = recognizer
+                    platformSeam.startRecognition(recognizer, intent, buildRecognitionListener(currentSession))
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Could not start recognition", e)
+                teardownRecognizer()
                 _errorState.value = context.getString(R.string.speech_start_failed)
                 _isListening.value = false
                 _isProcessing.value = false
@@ -430,6 +390,13 @@ class SpeechRecognizerHelper @Inject constructor(
 
     fun stopListening() {
         mainHandler.post {
+            if (_isStarting.value) {
+                sessionGeneration++
+                teardownRecognizer()
+                _isListening.value = false
+                _isProcessing.value = false
+                return@post
+            }
             // The final result still arrives later, in onResults.
             if (_isListening.value) _isProcessing.value = true
             _isListening.value = false
@@ -442,13 +409,13 @@ class SpeechRecognizerHelper @Inject constructor(
      *
      * Distinct from [stopListening], which asks for a result: when the user walks
      * away from the screen or backgrounds the app mid-sentence, filing half a
-     * sentence as a transcript is worse than filing nothing. The recognizer itself
-     * is kept, so returning to the screen does not pay to rebuild it.
+     * sentence as a transcript is worse than filing nothing. Release the recognizer
+     * even if its asynchronous support check has not answered.
      */
     fun cancel() {
         mainHandler.post {
             sessionGeneration++
-            speechRecognizer?.cancel()
+            teardownRecognizer()
             _isListening.value = false
             _isProcessing.value = false
             _partialText.value = ""
@@ -471,6 +438,10 @@ class SpeechRecognizerHelper @Inject constructor(
     fun clearTranscript() {
         _partialText.value = ""
         _finalText.value = ""
+    }
+
+    internal fun reportStartFailure() {
+        _errorState.value = context.getString(R.string.speech_start_failed)
     }
 
     /**
@@ -520,9 +491,20 @@ class SpeechRecognizerHelper @Inject constructor(
      * instance is in an unrecoverable state; keeping it would just fail again.
      */
     private fun teardownRecognizer() {
-        speechRecognizer?.cancel()
-        speechRecognizer?.destroy()
+        finishStartup()
+        val recognizer = speechRecognizer
         speechRecognizer = null
+        try {
+            recognizer?.cancel()
+        } finally {
+            recognizer?.destroy()
+        }
+    }
+
+    private fun finishStartup() {
+        awaitingSupport = false
+        mainHandler.removeCallbacks(startupTimeout)
+        _isStarting.value = false
     }
 
     /**
@@ -562,13 +544,15 @@ class SpeechRecognizerHelper @Inject constructor(
         private fun isStale(): Boolean = terminal || sessionGeneration != sessionId
 
         override fun onReadyForSpeech(params: Bundle?) {
-            if (isStale()) return
+            if (isStale() || _isProcessing.value) return
             _isListening.value = true
+            finishStartup()
             _errorState.value = null
         }
 
         override fun onBeginningOfSpeech() {
-            if (isStale()) return
+            if (isStale() || _isProcessing.value) return
+            if (_isStarting.value) onReadyForSpeech(null)
             _partialText.value = ""
         }
 
@@ -583,6 +567,7 @@ class SpeechRecognizerHelper @Inject constructor(
             if (isStale()) return
             _isListening.value = false
             _isProcessing.value = true
+            finishStartup()
             _rmsLevel.value = 0f
         }
 
@@ -591,6 +576,7 @@ class SpeechRecognizerHelper @Inject constructor(
             terminal = true
             Log.w(TAG, "Recognition failed with error code $error")
 
+            finishStartup()
             _isListening.value = false
             _isProcessing.value = false
             _rmsLevel.value = 0f
@@ -648,6 +634,7 @@ class SpeechRecognizerHelper @Inject constructor(
      */
     @VisibleForTesting
     internal fun deliverUtterance(text: String): Boolean {
+        finishStartup()
         _isListening.value = false
         _isProcessing.value = false
         _rmsLevel.value = 0f
@@ -705,6 +692,8 @@ class SpeechRecognizerHelper @Inject constructor(
 
     companion object {
         const val DEFAULT_LANGUAGE = "de-DE"
+
+        private const val STARTUP_TIMEOUT_MS = 10_000L
 
         /** How long a recoverable error stays on screen before it clears itself. */
         private const val ERROR_RESET_DELAY_MS = 2_500L
