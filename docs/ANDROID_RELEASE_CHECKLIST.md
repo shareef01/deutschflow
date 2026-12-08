@@ -9,7 +9,7 @@ The current audit candidate is on **hold**. The checkboxes below this section re
 - [x] Run local JVM tests, API 35 instrumentation and debug/release lint. Build and verify the signed APK and AAB.
 - [x] Rehearse a signed v1.2.0 → candidate upgrade on API 37 with a reviewed synthetic card and verify the resulting Library and Study state.
 - [x] Run instrumentation and launch the updated minified APK locally on API 31.
-- [ ] Re-run hosted candidate CI after the low-memory backup fix. [All nine jobs passed on the preceding candidate `27731bb`](https://github.com/shareef01/deutschflow/actions/runs/47947320199).
+- [ ] Re-run hosted candidate CI after the follow-up import memory fix. [All nine jobs passed for the preceding export fix `743f063`](https://github.com/shareef01/deutschflow/actions/runs/47952530418).
 - [x] Run a signed in-place upgrade from the published v1.2.1 to a local v1.2.2 rehearsal package. Verify synthetic vocabulary, schedules, transcripts, roleplay, XP and Keystore access after upgrade.
 - [x] Run the final offline instrumentation selection and candidate smoke checks on a physical Pixel 7. Check German microphone startup and terminal callback handling.
 - [x] On API 31, verify that microphone setup can be canceled and retried, a missing readiness callback times out, and obsolete callbacks cannot restart listening.

@@ -174,7 +174,7 @@ To protect memory and prevent DoS / zip-bomb vectors while accommodating large l
 - **Maximum Salt Size**: `64` bytes.
 - **Maximum Ciphertext Base64**: `69,905,088` characters, derived from 50 MiB of plaintext plus a 16-byte tag.
 - **Iterations Range**: `50,000` to `1,000,000` (default: `210,000`).
-- **Memory behavior**: Web batches some storage writes. Android bounds input bytes and JSON nesting, then builds an in-memory JSON tree and applies changes in one Room transaction. Android exports compact JSON and writes Base64 ciphertext directly to the document stream. AES-GCM still processes the plaintext and ciphertext in memory. The file limits are input ceilings. Practical capacity depends on the device heap and the archive contents.
+- **Memory behavior**: Web batches some storage writes. Android bounds input bytes and JSON nesting, then builds an in-memory JSON tree and applies changes in one Room transaction. For encrypted imports, parsing releases the original encoded document before decryption. Android exports compact JSON and writes Base64 ciphertext directly to the document stream. AES-GCM still processes the plaintext and ciphertext in memory. The file limits are input ceilings. Practical capacity depends on the device heap and the archive contents.
 
 ---
 

@@ -281,13 +281,17 @@ class BackupManager private constructor(
     }
 
     suspend fun importFromStream(inputStream: InputStream, passphrase: CharArray? = null): BackupImportResult = withContext(Dispatchers.IO) {
-        // readBackupText owns the raw bytes, so by the time JSON parsing starts only the
-        // decoded String is still reachable and the byte buffer can be collected.
-        val content = readBackupText(inputStream)
-        importBackup(content, passphrase)
+        // The encoded document is only needed during parsing. Release it before
+        // AES-GCM allocates buffers for the parsed ciphertext.
+        val archive = parseArchive(readBackupText(inputStream))
+        restoreArchive(unpackArchive(archive, passphrase))
     }
 
     suspend fun importBackup(content: String, passphrase: CharArray? = null): BackupImportResult = withContext(Dispatchers.IO) {
+        restoreArchive(unpackArchive(parseArchive(content), passphrase))
+    }
+
+    private fun parseArchive(content: String): JSONObject {
         if (content.isBlank()) {
             throw BackupException.InvalidFormat("Backup content is empty.")
         }
@@ -297,7 +301,8 @@ class BackupManager private constructor(
         // Same early rejection as readBackupText: only an encrypted envelope may exceed the
         // plaintext cap, so without its marker there is no point paying for a JSON parse
         // that would copy the oversize values again.
-        if (utf8ByteLength(content) > MAX_PLAINTEXT_BACKUP_BYTES && !content.contains(ENCRYPTED_FORMAT_MARKER_TEXT)) {
+        val exceedsPlaintextLimit = utf8ByteLength(content) > MAX_PLAINTEXT_BACKUP_BYTES
+        if (exceedsPlaintextLimit && !content.contains(ENCRYPTED_FORMAT_MARKER_TEXT)) {
             throw BackupException.CapacityExceeded("Plaintext backup exceeds 50 MB size limit.")
         }
 
@@ -309,29 +314,31 @@ class BackupManager private constructor(
             throw BackupException.InvalidFormat("Malformed JSON payload.")
         }
 
-        val backupObj = if (BackupCrypto.isEncryptedBackup(rawObj)) {
-            val decryptedPlain = BackupCrypto.decrypt(rawObj, passphrase)
-            if (utf8ByteLength(decryptedPlain) > MAX_PLAINTEXT_BACKUP_BYTES) {
-                throw BackupException.CapacityExceeded("Decrypted backup exceeds 50 MB limit.")
-            }
-            try {
-                parseBackupObject(decryptedPlain)
-            } catch (e: BackupException) {
-                throw e
-            } catch (e: Exception) {
-                throw BackupException.CorruptedData("Decrypted backup is not valid JSON.")
-            }
-        } else {
-            // Unencrypted plaintext backup: must strictly not exceed MAX_PLAINTEXT_BACKUP_BYTES (50 MiB)
-            if (utf8ByteLength(content) > MAX_PLAINTEXT_BACKUP_BYTES) {
-                throw BackupException.CapacityExceeded("Plaintext backup exceeds 50 MB size limit.")
-            }
-            rawObj
+        if (exceedsPlaintextLimit && !BackupCrypto.isEncryptedBackup(rawObj)) {
+            throw BackupException.CapacityExceeded("Plaintext backup exceeds 50 MB size limit.")
         }
+        return rawObj
+    }
 
+    private fun unpackArchive(archive: JSONObject, passphrase: CharArray?): JSONObject {
+        if (!BackupCrypto.isEncryptedBackup(archive)) return archive
+        val decryptedPlain = BackupCrypto.decrypt(archive, passphrase)
+        if (utf8ByteLength(decryptedPlain) > MAX_PLAINTEXT_BACKUP_BYTES) {
+            throw BackupException.CapacityExceeded("Decrypted backup exceeds 50 MB limit.")
+        }
+        return try {
+            parseBackupObject(decryptedPlain)
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            throw BackupException.CorruptedData("Decrypted backup is not valid JSON.")
+        }
+    }
+
+    private suspend fun restoreArchive(backupObj: JSONObject): BackupImportResult {
         validateBackupJson(backupObj)
 
-        try {
+        return try {
             if (database != null) {
                 database.withTransaction {
                     applyImport(backupObj)

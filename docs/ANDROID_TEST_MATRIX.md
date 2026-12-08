@@ -100,10 +100,21 @@ The original encrypted export crashed in Android's AES-GCM provider on an alloca
 
 The sampled restore peak was within 6 MiB of the Java heap growth limit. A physical low-memory phone and larger realistic archives still require verification.
 
+A 43,203,638-byte encrypted fixture using the older pretty-printed plaintext reached the heap limit after the export fix. Settings showed a memory error and preserved the database. After separating parsing from decryption so the encoded document could be released, the signed build restored that same file in 14.4 s, with a sampled Java heap peak of 166 MiB and PSS peak of 277 MiB. Its logical database dump matched the pre-restore dump. The debug reproduction still reached the heap limit and displayed the memory error. The low-memory emulator passed all 32 targeted backup integration tests with the import change.
+
 - A temporary DocumentsProvider supplied 64 KiB of a backup and then closed the pipe with an I/O error. Settings showed import failure. The database's logical dump matched the pre-test dump and `PRAGMA quick_check` returned `ok`.
+- The provider also accepted 64 KiB of an encrypted export before closing its output pipe. Settings showed export failure, and the database dump remained identical.
 - For a disjoint 10,000-card and 100,000-review import, I cleared the emulator database's WAL via a checkpoint and stopped the app after the WAL grew to 300,792 bytes. On restart, the original 10,000 cards and 100,000 reviews remained intact, with zero incoming cards and the same logical database digest.
 - On the secured emulator, the Daily Word showed its generic title while its synthetic word and translation stayed hidden. The temporary test credential was cleared. Physical lock-screen rendering remains open.
+- At 200% font scale, the Transcript and Practice controls were present in English on a compact light layout and an expanded dark layout. This sampled the visible controls and scrollable content regions on the emulator.
 - The deployed privacy page was reachable. Its Groq and speech disclosures match the source flows reviewed. Transcript sends the recognized or typed text for AI processing after capture if a key is configured. Android recognition uses the on-device recognizer, while the configured read-aloud engine may require network access. The review used the public page and source inspection. [Published privacy policy](https://deutschflow-iota.vercel.app/privacy)
+
+All nine hosted jobs passed for the encrypted-export fix at `743f063e5c28ca0a3f43c4bae4917097a7a7c164`. The API 31 artifact reported 158 tests with zero failures and two skips. The API 35, 36 and 37 smoke reports each recorded four tests and zero failures. Signed local rehearsal artifacts for this commit passed APK signature and alignment checks and AAB signature and ZIP integrity checks. [Hosted backup-fix run](https://github.com/shareef01/deutschflow/actions/runs/47952530418)
+
+| Signed local rehearsal artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| app-release.apk | 4,449,670 bytes | a81682423bf80031afcdd2bb55a4988eb5058dcf5eba6d05c33578fbcc26f07a |
+| app-release.aab | 6,142,907 bytes | 663d518e96f5c3a1783fcda013b13ce01f00bf4b82e859f972bf6d0058024915 |
 
 ## Candidate code and device scenarios
 
