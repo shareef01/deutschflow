@@ -1,5 +1,7 @@
 package com.aus.deutschflow.data.local.backup
 
+import java.io.FilterOutputStream
+import java.io.OutputStream
 import java.util.Base64
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -45,6 +47,24 @@ object BackupCrypto {
     }
 
     fun encrypt(plainText: String, passphrase: CharArray): String {
+        val (header, ciphertext) = encryptPayload(plainText, passphrase)
+        return header.put("ciphertext", Base64.getEncoder().encodeToString(ciphertext)).toString()
+    }
+
+    internal fun encryptToStream(plainText: String, passphrase: CharArray, output: OutputStream) {
+        val (header, ciphertext) = encryptPayload(plainText, passphrase)
+        val prefix = header.toString().dropLast(1) + ",\"ciphertext\":\""
+        output.write(prefix.toByteArray(Charsets.UTF_8))
+        // Closing the encoder writes its padding. Keep the document open for the JSON suffix.
+        val envelope = object : FilterOutputStream(output) {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) = output.write(bytes, offset, length)
+            override fun close() = flush()
+        }
+        Base64.getEncoder().wrap(envelope).use { it.write(ciphertext) }
+        output.write("\"}".toByteArray(Charsets.UTF_8))
+    }
+
+    private fun encryptPayload(plainText: String, passphrase: CharArray): Pair<JSONObject, ByteArray> {
         if (utf8ByteLength(plainText) > MAX_PLAINTEXT_BACKUP_BYTES) {
             throw BackupException.CapacityExceeded("Plaintext backup exceeds maximum supported size (50 MB).")
         }
@@ -59,15 +79,15 @@ object BackupCrypto {
         cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(TAG_LENGTH_BITS, iv))
         val cipherBytes = cipher.doFinal(plainBytes)
 
-        return JSONObject().apply {
+        val header = JSONObject().apply {
             put("format", ENCRYPTED_FORMAT)
             put("version", ENCRYPTED_VERSION)
             put("kdf", KDF_ALGORITHM)
             put("iterations", ITERATIONS)
             put("salt", Base64.getEncoder().encodeToString(salt))
             put("iv", Base64.getEncoder().encodeToString(iv))
-            put("ciphertext", Base64.getEncoder().encodeToString(cipherBytes))
-        }.toString(2)
+        }
+        return header to cipherBytes
     }
 
     private fun deriveKey(passphrase: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {

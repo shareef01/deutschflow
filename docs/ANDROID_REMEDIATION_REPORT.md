@@ -17,6 +17,7 @@
 - **Microphone startup (DF-14).** Transcript, Practice and Roleplay show a cancelable setup state. Listening starts on the recognizer's audio callback, and the same ten-second deadline covers the capability query and engine startup. Canceling setup re-arms the microphone control for a retry.
 - **Legacy XP recovery (DF-15).** Android and the PWA export over-limit XP in v5 backups, preserve award IDs and amounts on merge, and keep ordinary backups on v4. New grades preserve an already over-limit total.
 - **Roleplay archive compatibility (DF-16).** The PWA accepts Android's explicit null for an untranslated turn and normalizes it to an absent translation.
+- **Encrypted backup memory (DF-17).** Export serializes compact JSON and writes the encrypted envelope's Base64 directly to the selected document. Settings surfaces a localized backup error when an archive exhausts device memory.
 
 ## Changed files
 

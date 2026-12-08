@@ -300,6 +300,7 @@
     <string name="message_backup_imported_roleplay_skipped">Backup wiederhergestellt. Übersprungene Rollenspiel-Nachrichten (%1$d), um dein aktives Gespräch zu behalten. Um stattdessen das Gespräch aus dem Backup zu laden, exportiere zuerst ein Backup, falls du deinen aktuellen Chat sichern möchtest, starte dann das Rollenspiel unter „Üben“ neu und importiere diese Datei erneut.</string>
     <string name="message_backup_failed">Backup-Export fehlgeschlagen. Bitte erneut versuchen.</string>
     <string name="message_backup_import_failed">Backup-Import fehlgeschlagen: ungültige oder beschädigte Datei.</string>
+    <string name="message_backup_insufficient_memory">Beim Verarbeiten des Backups war nicht genug Arbeitsspeicher verfügbar.</string>
     <string name="message_backup_wrong_passphrase">Falsche Passphrase für verschlüsseltes Backup.</string>
     <string name="message_backup_passphrase_required">Eine Passphrase ist erforderlich, um dieses Backup zu entschlüsseln.</string>
     <string name="message_backup_unsupported_version">Dieses Backup wurde von einer neueren Version von DeutschFlow erstellt.</string>

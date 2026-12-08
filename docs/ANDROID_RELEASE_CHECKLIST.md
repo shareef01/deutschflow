@@ -9,14 +9,15 @@ The current audit candidate is on **hold**. The checkboxes below this section re
 - [x] Run local JVM tests, API 35 instrumentation and debug/release lint. Build and verify the signed APK and AAB.
 - [x] Rehearse a signed v1.2.0 → candidate upgrade on API 37 with a reviewed synthetic card and verify the resulting Library and Study state.
 - [x] Run instrumentation and launch the updated minified APK locally on API 31.
-- [ ] Complete hosted candidate CI, including the minimum API 31 instrumentation job and API 37 coverage.
+- [ ] Re-run hosted candidate CI after the low-memory backup fix. [All nine jobs passed on the preceding candidate `27731bb`](https://github.com/shareef01/deutschflow/actions/runs/47947320199).
 - [x] Run a signed in-place upgrade from the published v1.2.1 to a local v1.2.2 rehearsal package. Verify synthetic vocabulary, schedules, transcripts, roleplay, XP and Keystore access after upgrade.
 - [x] Run the final offline instrumentation selection and candidate smoke checks on a physical Pixel 7. Check German microphone startup and terminal callback handling.
 - [x] On API 31, verify that microphone setup can be canceled and retried, a missing readiness callback times out, and obsolete callbacks cannot restart listening.
 - [x] Check sampled TalkBack focus, the reminder’s public payload, blocked-channel feedback, and word details at 200% on the Pixel.
 - [ ] Verify spoken recognition quality, Bluetooth routing, audio interruptions, TalkBack gesture traversal and announcements, Switch Access, and secured lock-screen rendering on hardware. Exercise compact and expanded layouts with large text in both themes and locales.
 - [ ] Verify Groq account behavior and score the fixed synthetic language corpus with a dedicated test key.
-- [ ] Check the archive and document-provider interruption cases on a representative low-memory device. Record the outcome and peak heap.
+- [x] Profile plaintext and encrypted backups and check read and database-write interruptions on the low-memory Android 12 emulator.
+- [ ] Repeat the archive checks on a representative physical low-memory device.
 - [ ] Record the commit, APK/AAB verification, signer continuity, SBOM or dependency verification decisions, and release checksum. Obtain owner authorization before publication.
 
 ## Data and learning
@@ -35,14 +36,14 @@ The current audit candidate is on **hold**. The checkboxes below this section re
 
 - [ ] On physical Android 31 and 37 devices, verify installed German speech models, permission denial and recovery, transcription without network, TTS unavailable and fallback flows, Bluetooth routing and audio interruptions.
 - [ ] Verify lock-screen notification redaction, widget visibility, deep links, notification permission and reminders through DST, time-zone changes and Doze.
-- [ ] Review the public privacy policy against actual Groq and TTS transfers. Test private-session UX and retention separately if adopted.
+- [x] Review the deployed privacy policy against the Android Groq and TTS code paths. Live service verification is tracked separately.
 - [ ] Run the fixed German corpus using a dedicated Groq test key and score linguistic correctness against the checklist. Confirm model access, retry/error behavior and learner review before vocabulary persistence.
 - [ ] Check current Android dependency advisories and run a full secret scan with redacted output. Decide on checked Gradle dependency verification metadata and SBOM provenance for the release pipeline.
 
 ## Candidate build and accessibility
 
 - [x] Run candidate CI on the minimum SDK and intermediate platform levels. All seven jobs passed.
-- [x] Add an API 37 smoke entry using the stable Google Play x86_64 image for API 37.0. The entry installs the 37.1 compile SDK. Hosted execution remains in the candidate gate above.
+- [x] Add an API 37 smoke entry using the stable x86_64 AOSP Automated Test Device image for API 37.0. The entry installs the 37.1 compile SDK and requires a successful test summary.
 - [x] Build minified signed release artifacts, verify their signing fingerprint, and exercise the release-equivalent benchmark package on the Pixel 7.
 - [x] Set the Android version to 1.2.0 and verify an in-place upgrade from the published v1.1.0 APK with a synthetic reviewed card.
 - [x] Publish [GitHub release v1.2.0](https://github.com/shareef01/deutschflow/releases/tag/v1.2.0) with release notes, signed APK, and SHA-256 checksum.

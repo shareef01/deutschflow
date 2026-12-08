@@ -305,6 +305,7 @@
     <string name="message_backup_imported_roleplay_skipped">Backup restored. Skipped roleplay messages (%1$d) to keep your active conversation. To load the backup\'s conversation instead, export a backup first if you want to save your current chat, then restart Roleplay in Practice and re-import this file.</string>
     <string name="message_backup_failed">Backup export failed. Please try again.</string>
     <string name="message_backup_import_failed">Backup import failed: invalid or corrupted file.</string>
+    <string name="message_backup_insufficient_memory">This device ran out of memory while processing the backup.</string>
     <string name="message_backup_wrong_passphrase">Incorrect passphrase for encrypted backup.</string>
     <string name="message_backup_passphrase_required">A passphrase is required to decrypt this backup.</string>
     <string name="message_backup_unsupported_version">This backup was created by a newer version of DeutschFlow.</string>

@@ -127,7 +127,7 @@ class BackupManager private constructor(
         reviewEventDao.getAllEventsList(),
     )
 
-    suspend fun exportBackup(passphrase: CharArray? = null): String = withContext(Dispatchers.IO) {
+    private suspend fun exportPlaintext(): String {
         val (vocabulary, transcripts, userStats, activityLog, roleplay, reviewEvents) =
             if (database != null) {
                 database.withTransaction { readExportSnapshot() }
@@ -255,10 +255,15 @@ class BackupManager private constructor(
         // Validate own export before offering it
         validateBackupJson(backupObj)
 
-        val plainJson = backupObj.toString(2)
-        if (plainJson.toByteArray(Charsets.UTF_8).size > MAX_PLAINTEXT_BACKUP_BYTES) {
+        val plainJson = backupObj.toString()
+        if (utf8ByteLength(plainJson) > MAX_PLAINTEXT_BACKUP_BYTES) {
             throw BackupException.CapacityExceeded("Plaintext backup exceeds maximum supported size (50 MB).")
         }
+        return plainJson
+    }
+
+    suspend fun exportBackup(passphrase: CharArray? = null): String = withContext(Dispatchers.IO) {
+        val plainJson = exportPlaintext()
         if (passphrase != null && passphrase.isNotEmpty()) {
             BackupCrypto.encrypt(plainJson, passphrase)
         } else {
@@ -267,8 +272,12 @@ class BackupManager private constructor(
     }
 
     suspend fun exportToStream(outputStream: OutputStream, passphrase: CharArray? = null): Unit = withContext(Dispatchers.IO) {
-        val content = exportBackup(passphrase)
-        outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+        val plainJson = exportPlaintext()
+        if (passphrase != null && passphrase.isNotEmpty()) {
+            outputStream.buffered().use { BackupCrypto.encryptToStream(plainJson, passphrase, it) }
+        } else {
+            outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(plainJson) }
+        }
     }
 
     suspend fun importFromStream(inputStream: InputStream, passphrase: CharArray? = null): BackupImportResult = withContext(Dispatchers.IO) {

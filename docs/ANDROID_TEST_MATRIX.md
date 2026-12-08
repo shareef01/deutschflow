@@ -52,7 +52,20 @@ The physical Pixel 7 (API 37) ran **OK (155 tests)** in 85.723 seconds on the v1
 
 The upgraded Android app exported the reproduced v1.2.1 totals as v5 through Settings. The first transfer exposed a PWA validation error for an untranslated Roleplay turn, which Android exports with a null translation. After the fix, the PWA imported the actual Android file twice and re-exported it. Android restored the PWA file through Settings. All six Room tables matched the pre-restore snapshot, including the daily and lifetime XP, the original award UUID, review history, and the Roleplay turn. Grading a second card on the upgraded app saved the review and preserved both over-limit totals and the award UUID.
 
-The hosted workflow includes a new API 37 smoke entry using compile SDK 37.1 and Google's stable API 37.0 x86_64 Google Play image. The YAML matrix and SDK package availability were checked locally. The latest hosted main run reviewed was for baseline `44c2004472a191d68a98cf97d15a6e35ed4ecfa6`. Candidate hosted results remain open.
+## Hosted candidate verification
+
+The first candidate dispatch remained queued without jobs. GitHub reported a workflow queueing disruption on 7 December 2026. A fresh dispatch reached the Android matrix, but the API 37 job reported success after a streamed APK installation failed with a broken pipe. Its Gradle report contained zero tests. [GitHub incident report](https://www.githubstatus.com/incidents/53t083fsgv4t) · [First executing candidate run](https://github.com/shareef01/deutschflow/actions/runs/47945323247)
+
+The API 37 job builds the APKs before emulator boot, installs them without streaming, and requires a nonzero successful AndroidJUnitRunner summary. The other emulator jobs validate that their Gradle report contains tests. The API 37 commands passed all four smoke tests on a local Google Play image, and the signed app cold-launched there. The hosted Google Play emulator still lost its package service during installation. The workflow now pairs compile SDK 37.1 with the stable API 37.0 x86_64 AOSP Automated Test Device image. [Hosted Google Play retry](https://github.com/shareef01/deutschflow/actions/runs/47946534802)
+
+On 8 December 2026, all nine hosted jobs passed for `27731bb9dff8c2bb5586bbb7ac5ca7bec9f1728d`. The downloaded API 31 report recorded 158 tests, zero failures, and two skips. The API 35 and 36 reports each recorded four tests and zero failures. The API 37 artifact contains `OK (4 tests)`. The release build, PWA build and tests, and Chromium, WebKit and Firefox jobs also passed. Live Groq service verification remains open. [Passing candidate workflow](https://github.com/shareef01/deutschflow/actions/runs/47947320199)
+
+The signed local APK and AAB embed revision `27731bb9dff8c2bb5586bbb7ac5ca7bec9f1728d`. The APK is version 1.2.2 (10202) for local release rehearsals. APK signature and alignment, signer continuity, and AAB signature and ZIP integrity checks passed. The rebuild used the same dependency declarations as the audit baseline. Independent dependency verification and SBOM provenance remain open.
+
+| Signed local artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| app-release.apk | 4,449,106 bytes | 018a8ed1cb7e8fdc15884ac1be0a9bfbf215a5503e1e1501afad4f1f44d20a19 |
+| app-release.aab | 6,143,209 bytes | 0f36f00dcea44328d00a935d689f8280482348dae5df04b66ef0379eb35dad9e |
 
 ## Signed v1.2.1 to v1.2.2 upgrade rehearsal
 
@@ -68,6 +81,29 @@ Debug lint reported zero errors and eight warnings. Release lint reported zero e
 | --- | ---: | --- |
 | app-release.apk | 4,449,106 bytes | e7e81cefe3b17695e0374513612d7b5f874a01403e3c5de019e2a30333d52ce1 |
 | app-release.aab | 6,143,147 bytes | 8ba4eba8384b090d9a71d08fc0ce9e71bec99b62e8e3413f5c829aa8f9a6dfac |
+
+## Low-memory backup and device privacy follow-up
+
+On 8 December 2026, the signed v1.2.2 rehearsal APK ran on an isolated, offline Android 12 emulator reporting 1.92 GiB RAM and a 192 MiB Java heap growth limit. Settings imported a 20,933,529-byte v4 fixture with 10,000 synthetic cards and 100,000 reviews, then exported it. The 32,402,556-byte plaintext export matched every card schedule and review UUID-to-card link. The timings are from the UI action to observed feedback. The memory figures are sampled process PSS and Dalvik heap allocation from `dumpsys meminfo`.
+
+| Operation on the original candidate | Elapsed | Peak Java heap | Peak PSS |
+| --- | ---: | ---: | ---: |
+| Plaintext import | 20.8 s | 136 MiB | 270 MiB |
+| Plaintext export | 4.3 s | 110 MiB | 229 MiB |
+
+The original encrypted export crashed in Android's AES-GCM provider on an allocation of 32,402,568 bytes. After the fix, the same library exported a 31,283,489-byte encrypted envelope and restored through Settings on the same emulator. The restored database matched the pre-restore snapshot. The PWA decrypted the actual file and verified all card schedules and review links.
+
+| Operation after the encrypted backup fix | Elapsed | Peak Java heap | Peak PSS |
+| --- | ---: | ---: | ---: |
+| Encrypted export | 7.3 s | 132 MiB | 214 MiB |
+| Encrypted restore into the populated library | 16.6 s | 186 MiB | 298 MiB |
+
+The sampled restore peak was within 6 MiB of the Java heap growth limit. A physical low-memory phone and larger realistic archives still require verification.
+
+- A temporary DocumentsProvider supplied 64 KiB of a backup and then closed the pipe with an I/O error. Settings showed import failure. The database's logical dump matched the pre-test dump and `PRAGMA quick_check` returned `ok`.
+- For a disjoint 10,000-card and 100,000-review import, I cleared the emulator database's WAL via a checkpoint and stopped the app after the WAL grew to 300,792 bytes. On restart, the original 10,000 cards and 100,000 reviews remained intact, with zero incoming cards and the same logical database digest.
+- On the secured emulator, the Daily Word showed its generic title while its synthetic word and translation stayed hidden. The temporary test credential was cleared. Physical lock-screen rendering remains open.
+- The deployed privacy page was reachable. Its Groq and speech disclosures match the source flows reviewed. Transcript sends the recognized or typed text for AI processing after capture if a key is configured. Android recognition uses the on-device recognizer, while the configured read-aloud engine may require network access. The review used the public page and source inspection. [Published privacy policy](https://deutschflow-iota.vercel.app/privacy)
 
 ## Candidate code and device scenarios
 

@@ -234,6 +234,10 @@ class SettingsViewModel @Inject constructor(
                     val stream = openOutputStream() ?: throw java.io.IOException("Unable to open backup output")
                     stream.use { backupManager.exportToStream(it, passChars) }
                 }
+            } catch (_: OutOfMemoryError) {
+                _messageArgs.value = emptyList()
+                _message.value = R.string.message_backup_insufficient_memory
+                return@launchGuarded
             } finally {
                 passChars?.fill('\u0000')
             }
@@ -258,6 +262,10 @@ class SettingsViewModel @Inject constructor(
                         val stream = openInputStream() ?: throw java.io.IOException("Unable to open backup input")
                         stream.use { backupManager.importFromStream(it, passChars) }
                     }
+                } catch (_: OutOfMemoryError) {
+                    _messageArgs.value = emptyList()
+                    _message.value = R.string.message_backup_insufficient_memory
+                    return@launchGuarded
                 } finally {
                     passChars?.fill('\u0000')
                 }
