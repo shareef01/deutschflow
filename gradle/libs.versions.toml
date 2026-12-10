@@ -4,13 +4,13 @@
 # kotlinx-serialization newer than the Kotlin 2.1 KSP classpath carried, and KSP has
 # switched to KSP2 versioning, which is no longer tied to the Kotlin version.
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # KSP2. The old "<kotlin>-<ksp>" scheme is gone, and so is ksp.useKSP2=false in
 # gradle.properties, which pinned the build to a KSP1 that no longer ships.
-ksp = "2.3.14"
-hilt = "2.60.1"
+ksp = "2.3.15"
+hilt = "2.61"
 room = "2.8.5"
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 
 coreKtx = "1.19.1"
 junit = "4.13.2"
