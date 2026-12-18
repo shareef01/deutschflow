@@ -29,6 +29,8 @@ export default defineConfig({
   globalSetup: "./tests/global-setup.ts",
   use: {
     baseURL: "http://localhost:3200",
+    // Keep a trace of any failure, so an intermittent one (NF-005) leaves evidence.
+    trace: "retain-on-failure",
     storageState: STORAGE_STATE,
   },
   webServer: {

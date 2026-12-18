@@ -1,0 +1,88 @@
+{
+ "format": "deutschflow-library",
+ "version": 2,
+ "exportedAt": "2026-01-01T00:00:00.000Z",
+ "vocabulary": [
+  {
+   "id": 1,
+   "germanText": "essen",
+   "englishTranslation": "to eat",
+   "timestamp": 1700000000008,
+   "exampleSentence": "Wir essen um sieben Uhr.",
+   "article": "none",
+   "plural": "",
+   "conjugation": "",
+   "synonyms": "",
+   "antonyms": "",
+   "nextReview": 0,
+   "interval": 0,
+   "easeFactor": 2.5,
+   "reviewCount": 0
+  },
+  {
+   "id": 2,
+   "germanText": "Mädchen",
+   "englishTranslation": "girl",
+   "timestamp": 1700000000007,
+   "exampleSentence": "Das Mädchen lacht.",
+   "article": "das",
+   "plural": "Mädchen",
+   "conjugation": "",
+   "synonyms": "",
+   "antonyms": "",
+   "nextReview": 0,
+   "interval": 0,
+   "easeFactor": 2.5,
+   "reviewCount": 0
+  },
+  {
+   "id": 3,
+   "germanText": "Straße",
+   "englishTranslation": "street",
+   "timestamp": 1700000000005,
+   "exampleSentence": "Die Straße ist lang.",
+   "article": "die",
+   "plural": "Straßen",
+   "conjugation": "",
+   "synonyms": "",
+   "antonyms": "",
+   "nextReview": 0,
+   "interval": 0,
+   "easeFactor": 2.5,
+   "reviewCount": 0
+  }
+ ],
+ "transcripts": [
+  {
+   "id": 1,
+   "fullText": "Wie spät ist es?",
+   "timestamp": 1700000400000
+  }
+ ],
+ "userStats": [
+  {
+   "id": 1,
+   "xp": 40,
+   "streak": 1,
+   "lastActivityTimestamp": 1700000600000
+  }
+ ],
+ "activityLog": [
+  {
+   "date": "2026-11-30",
+   "xpGained": 40,
+   "timestamp": 1700000600000
+  }
+ ],
+ "roleplayMessages": [
+  {
+   "position": 0,
+   "scenario": "Am Bahnhof",
+   "role": "user",
+   "content": "Guten Tag!",
+   "translation": null,
+   "timestamp": 1700000500000
+  }
+ ],
+ "reviewEvents": []
+}

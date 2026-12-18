@@ -157,4 +157,36 @@ class RoundTripAndroidTest {
         o.remove("exportedAt")
         return o.toString()
     }
+
+    /**
+     * Web -> Android -> Web, Android leg: import the web-origin archives into Android's
+     * own seeded library, check the conflict semantics natively, and export for the
+     * web to read back. Plain and encrypted are separate libraries.
+     */
+    @Test
+    fun phaseWebOriginImport() = runBlocking {
+        org.junit.Assume.assumeTrue("web-origin files not supplied", File(dir, "web-seed.json").exists())
+        for ((inFile, outFile, passphrase) in listOf(
+            Triple("web-seed.json", "android-after-web.json", null),
+            Triple("web-seed.enc.json", "android-after-web.enc.json", pass)
+        )) {
+            val db = newDb()
+            try {
+                seed(db)
+                val m = manager(db)
+                val result = m.importBackup(File(dir, inFile).readText(), passphrase)
+                assertEquals("$inFile: only the two web-only cards are new", 2, result.vocabularyAdded)
+                val byId = db.vocabularyDao().getAllVocabularyList().associateBy { it.remoteId }
+                assertEquals("$inFile: web sentinel must not erase a real article", "die", byId.getValue(uuid(5)).article)
+                assertEquals("$inFile: web article correction applies", "der", byId.getValue(uuid(8)).article)
+                assertEquals("$inFile: web blank must not clear the example", "Der See ist kalt.", byId.getValue(uuid(3)).exampleSentence)
+                val events = db.reviewEventDao().getAllEventsList()
+                val ownerOf = { r: Int -> byId.values.first { it.id == events.first { e -> e.remoteId == uuid(r) }.vocabularyId }.remoteId }
+                assertEquals(uuid(301), ownerOf(401))
+                assertEquals(uuid(301), ownerOf(402))
+                assertEquals(uuid(302), ownerOf(403))
+                File(dir, outFile).writeText(m.exportBackup(passphrase))
+            } finally { db.close() }
+        }
+    }
 }
