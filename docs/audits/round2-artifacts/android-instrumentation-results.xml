@@ -1,0 +1,282 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="159" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-12-18T08:08:38" hostname="localhost">
+  <testsuite name="com.aus.deutschflow.TestPreferencesRuleLeakTest" tests="1" failures="0" errors="0" skipped="0" time="0.202" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="timedOutAfterThrowsLeavesFileAndNextBeforeRefusesReuse" classname="com.aus.deutschflow.TestPreferencesRuleLeakTest" time="0.202" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.data.local.ApiKeyStorageTest" tests="11" failures="0" errors="0" skipped="0" time="0.109" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="corruptCiphertextIsRepresentedAsUnreadableInsteadOfMissing" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.008" />
+    <testcase name="anEmptyKeyIsStoredAsAnEmptyKey" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.021" />
+    <testcase name="removingTheKeyForgetsEveryCopy" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.012" />
+    <testcase name="aKeySavedDuringMigrationIsNotOverwrittenByTheStaleValue" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.012" />
+    <testcase name="encryptingTwiceGivesDifferentCiphertext" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.007" />
+    <testcase name="theKeyComesBackOutAsItWentIn" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.009" />
+    <testcase name="aFailedSaveKeepsThePreviousUsableCredential" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.014" />
+    <testcase name="failedLegacyMigrationKeepsRecoverablePlaintextAndReportsFailure" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.007" />
+    <testcase name="theKeyNeverAppearsInTheFileOnDisk" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.005" />
+    <testcase name="successfulLegacyMigrationEncryptsThenRemovesPlaintext" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.009" />
+    <testcase name="rubbishDecryptsToNullRatherThanThrowing" classname="com.aus.deutschflow.data.local.ApiKeyStorageTest" time="0.005" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" tests="25" failures="0" errors="0" skipped="0" time="0.984" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theSyncColumnsArriveWithAnIdentityForEveryExistingRow" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.082" />
+    <testcase name="theMigrationsKeyMatchesTheKotlinOne" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.040" />
+    <testcase name="migrationKeepsExistingActivityAsLegacyXp" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.039" />
+    <testcase name="transcriptsAndStatsSurviveTheSameOpen" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.031" />
+    <testcase name="theSrsColumnsArriveWithEveryOldWordDueNow" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.048" />
+    <testcase name="aWordWrittenAtVersion7SurvivesEveryUpgradeToTheCurrentSchema" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.041" />
+    <testcase name="theRoleplayTableArrivesEmptyAndDisturbsNothing" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.044" />
+    <testcase name="theMigration16To17SeparatesEszettWordsAndPreservesEverythingElse" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.050" />
+    <testcase name="migration6To7EnforcesTheHistoricalCaseInsensitiveIndex" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.021" />
+    <testcase name="theGermanFoldKeepsTheFurthestScheduleWhenTheWinnerIsDecidedById" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.034" />
+    <testcase name="theSynonymColumnsArriveEmpty" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.041" />
+    <testcase name="migration19To20AddsLastStudiedAtAndBackfillsScheduleGoverningReviews" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.039" />
+    <testcase name="theOlderVersion11StillOpensAndKeepsItsRows" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.045" />
+    <testcase name="theTimestampIndexesArriveWithoutLosingAnything" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.042" />
+    <testcase name="theMigration14To15MergesUnicodeCollisionsAndPreservesSrs" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.034" />
+    <testcase name="theReleaseConfigurationOpensAnExistingDatabase" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.022" />
+    <testcase name="theExampleSentenceColumnArrivesWithoutLosingAnything" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.037" />
+    <testcase name="duplicateWordsAreFoldedIntoOneWithoutLosingAField" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.039" />
+    <testcase name="theGermanFoldMergesUmlautDuplicatesWithoutLosingAnything" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.040" />
+    <testcase name="theActivityLogArrivesAndAccumulates" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.044" />
+    <testcase name="theGrammarColumnsArriveWithoutLosingAnything" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.037" />
+    <testcase name="migration21To22PreservesCardsAndReviewsAndRepairsRepeatedVocabularyUuids" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.033" />
+    <testcase name="droppingTheFavouriteColumnKeepsEveryWord" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.039" />
+    <testcase name="roleplayScenariosAreRekeyedFromTitleToId" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.037" />
+    <testcase name="migration20To21IndexesReviewIdsWithoutDeletingDuplicateOrOrphanEvents" classname="com.aus.deutschflow.data.local.AppDatabaseMigrationTest" time="0.025" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" tests="32" failures="0" errors="0" skipped="0" time="26.590" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="unsupportedSchemaVersion_throwsUnsupportedVersion" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.015" />
+    <testcase name="atomicRollback_onFailureDoesNotPartiallyCommit" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.008" />
+    <testcase name="roundTripMergesIndependentSameDayAwardsAndPreservesTheEaseFloor" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.026" />
+    <testcase name="importReviewEvents_repeatedImport_preventsDuplicateReviewEventsAndVocabulary" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.017" />
+    <testcase name="roundTrip_smallPlaintextBackup_preservesAllData" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.013" />
+    <testcase name="importFromStream_withExactPlaintextLimit_isReadAndProcessedWithoutCapacityException" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="1.105" />
+    <testcase name="importFromStream_withMalformedUtf8_throwsInvalidFormat" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.003" />
+    <testcase name="importBackup_withTamperedCiphertextAuthTag_throwsCorruptedDataOrWrongPassphrase" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="1.869" />
+    <testcase name="importReviewEvents_withNewVocabulary_mapsCleanlyToTargetIdWithoutCrossAssignment" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.012" />
+    <testcase name="importFromStream_withOneByteOverStreamLimit_throwsCapacityExceededWithoutExhaustingMemory" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.151" />
+    <testcase name="importFromStream_withVeryLargeStreamingInput_abortsEarlyWithoutCrashingOrOOM" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.933" />
+    <testcase name="importReviewEvents_withUnmappedReviewEvent_recoversToArchivedPlaceholderAndNeverCrossAssignsToTargetId" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.017" />
+    <testcase name="importFromStream_withEmptyStream_throwsInvalidFormat" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.003" />
+    <testcase name="importBackup_withMalformedBase64Ciphertext_throwsCorruptedData" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.933" />
+    <testcase name="legacyXpRoundTripMergesAwardIdsWithoutLosingOrDuplicatingXp" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.023" />
+    <testcase name="roundTripEncryptedBackup_restoresExactDataAndRelationships" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="1.899" />
+    <testcase name="oversizedBackup_throwsCapacityExceeded" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.890" />
+    <testcase name="importIntoPopulatedDatabase_mergesCorrectlyAndIsIdempotent" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.021" />
+    <testcase name="importFromStream_withExactEncryptedStreamLimit_isReadAndProcessedWithoutCapacityException" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="3.980" />
+    <testcase name="importBackup_unencryptedPlaintextOneByteOverLimit_throwsCapacityExceeded" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.329" />
+    <testcase name="restoreMatchesRenamedCardsByUuidWithoutDuplicatingOrReattachingHistory" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.028" />
+    <testcase name="truncatedEncryptedPayload_throwsCorruptedDataOrWrongPassphrase" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="1.818" />
+    <testcase name="importFromStream_withTruncatedStream_throwsInvalidFormat" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.003" />
+    <testcase name="encryptedRoundTripPreservesReviewHistoryForTwoSensesOfOneSpelling" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="2.771" />
+    <testcase name="importBackup_whenDatabaseFailsMidway_rollsBackAllWritesTransactionally" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.010" />
+    <testcase name="importReviewEvents_withConflictingTargetDatabaseIds_mapsCleanlyAndPreventsCrossAssignment" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.012" />
+    <testcase name="roundTrip_encryptedBackup_near7MiB_preservesAllData" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="2.970" />
+    <testcase name="roundTrip_encryptedBackup_near8MiB_preservesAllData" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="3.062" />
+    <testcase name="importFromStream_withEncryptedBackupStream_preservesCompatibilityAndRestoresCleanly" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="1.821" />
+    <testcase name="importReviewEvents_mergeAgainstExistingVocabulary_linksReviewsToExistingTargetId" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.011" />
+    <testcase name="invalidJson_throwsInvalidFormat" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="0.001" />
+    <testcase name="wrongPassphrase_throwsWrongPassphraseException" classname="com.aus.deutschflow.data.local.BackupManagerIntegrationTest" time="1.836" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.data.local.BackupMergeContractTest" tests="1" failures="0" errors="0" skipped="0" time="0.082" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="sharedMergeFixturesHoldOnAndroid" classname="com.aus.deutschflow.data.local.BackupMergeContractTest" time="0.082" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.data.local.VocabularyDaoTest" tests="15" failures="0" errors="0" skipped="0" time="0.176" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="undoingAfterTheSpellingWasSavedAgainRestoresTheOriginalCard" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.017" />
+    <testcase name="undoingADeleteBringsTheWordBackWithItsHistory" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.011" />
+    <testcase name="theOneRowWordOfTheDayMatchesTheRule" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.026" />
+    <testcase name="savingAWordTheLibraryDoesNotHaveInsertsIt" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.007" />
+    <testcase name="renamingAWordOntoAnExistingSpellingKeepsBothCards" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.011" />
+    <testcase name="renamingAStudiedCardOntoANewOneKeepsItsProgressAndHistory" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.011" />
+    <testcase name="renamingANewCardOntoAStudiedOneKeepsTheStudiedSchedule" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.008" />
+    <testcase name="insertAndGetAllVocabulary" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.010" />
+    <testcase name="staleContentEditsAndRenamesKeepTheCommittedSchedule" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.009" />
+    <testcase name="savingTheSameWordAgainEnrichesItRatherThanCopyingIt" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.008" />
+    <testcase name="archivedDeletedVocabularyPlaceholderIsStrictlyIsolatedFromUserDecksAndStats" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.021" />
+    <testcase name="nounAndVerbCanShareTheSameLookupKey" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.006" />
+    <testcase name="editingAWordInPlaceIsNotTreatedAsASecondSighting" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.010" />
+    <testcase name="masteryCountsSplitTheLibraryOnOneAxis" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.013" />
+    <testcase name="deleteVocabulary" classname="com.aus.deutschflow.data.local.VocabularyDaoTest" time="0.008" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.DailyWordRescheduleTest" tests="1" failures="0" errors="0" skipped="0" time="0.176" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aChangedOffsetMovesTheScheduleOnceAndIsRecorded" classname="com.aus.deutschflow.service.DailyWordRescheduleTest" time="0.176" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.GroqLiveTest" tests="2" failures="0" errors="0" skipped="0" time="0.003" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="anInputAtTheLengthLimitIsNotCutOff" classname="com.aus.deutschflow.service.GroqLiveTest" time="0.002" />
+    <testcase name="aRealSentenceComesBackTranslated" classname="com.aus.deutschflow.service.GroqLiveTest" time="0.001" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.GroqModelAvailabilityTest" tests="1" failures="0" errors="0" skipped="0" time="0.002" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theConfiguredModelIsOneThisKeyCanReach" classname="com.aus.deutschflow.service.GroqModelAvailabilityTest" time="0.002" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.ModernPlatformContractTest" tests="2" failures="0" errors="0" skipped="0" time="0.004" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="modernBuildDeclaresRuntimeNotificationPermission" classname="com.aus.deutschflow.service.ModernPlatformContractTest" time="0.002" />
+    <testcase name="modernBuildPublishesDataExtractionRules" classname="com.aus.deutschflow.service.ModernPlatformContractTest" time="0.002" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.OnDeviceRecognitionTest" tests="2" failures="0" errors="0" skipped="0" time="0.004" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aGermanSessionRunsOnTheOnDeviceEngine" classname="com.aus.deutschflow.service.OnDeviceRecognitionTest" time="0.002" />
+    <testcase name="theOnDeviceEngineCanBeCreated" classname="com.aus.deutschflow.service.OnDeviceRecognitionTest" time="0.002" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.SpeechRecognizerHelperSessionTest" tests="3" failures="0" errors="0" skipped="0" time="0.005" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="staleListenerCallback_doesNotOverwriteLiveSessionState" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSessionTest" time="0.003" />
+    <testcase name="liveListenerCallback_isNotRejectedAsStale" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSessionTest" time="0.000" />
+    <testcase name="aSecondTerminalCallbackCannotReplaceTheCompletedRecognition" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSessionTest" time="0.002" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.service.SpeechRecognizerHelperSupportAbortTest" tests="4" failures="0" errors="0" skipped="0" time="20.103" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="missingSupportCallbackTimesOutAndLateAnswerIsIgnored" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSupportAbortTest" time="10.011" />
+    <testcase name="startupWaitsForReadyAndStopBeforeReadyIgnoresLateCallback" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSupportAbortTest" time="0.030" />
+    <testcase name="stopDuringSupportCheckDoesNotWaitForPlatformCallback" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSupportAbortTest" time="0.028" />
+    <testcase name="startupTimesOutWhenTheEngineNeverReportsReady" classname="com.aus.deutschflow.service.SpeechRecognizerHelperSupportAbortTest" time="10.034" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.components.ErrorBannerAnnouncementTest" tests="1" failures="0" errors="0" skipped="0" time="2.310" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="theBannerReachesAScreenReaderWhenItAppears" classname="com.aus.deutschflow.ui.components.ErrorBannerAnnouncementTest" time="2.310" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.components.GlassButtonFontScaleTest" tests="2" failures="0" errors="0" skipped="0" time="2.381" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="growsToFitAWrappedLabelAtDoubleFontScale" classname="com.aus.deutschflow.ui.components.GlassButtonFontScaleTest" time="1.503" />
+    <testcase name="keepsItsUsualHeightAtNormalFontScale" classname="com.aus.deutschflow.ui.components.GlassButtonFontScaleTest" time="0.878" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.components.TextFormattingContractTest" tests="2" failures="0" errors="0" skipped="0" time="0.064" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="transcriptClipboardMetadataIsSensitiveAndLocalized" classname="com.aus.deutschflow.ui.components.TextFormattingContractTest" time="0.008" />
+    <testcase name="reviewCountsUseSingularAndPluralInBothLanguages" classname="com.aus.deutschflow.ui.components.TextFormattingContractTest" time="0.056" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.screens.OpenWordFromOutsideTest" tests="2" failures="0" errors="0" skipped="0" time="1.875" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aWordAskedForFromOutsideOpensItsDetail" classname="com.aus.deutschflow.ui.screens.OpenWordFromOutsideTest" time="1.840" />
+    <testcase name="theWordIdIsReadFromTheIntentAndNothingElseCounts" classname="com.aus.deutschflow.ui.screens.OpenWordFromOutsideTest" time="0.035" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.HistoryViewModelTest" tests="3" failures="0" errors="0" skipped="0" time="0.118" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="anEmptyQueryShowsEverything" classname="com.aus.deutschflow.ui.viewmodel.HistoryViewModelTest" time="0.052" />
+    <testcase name="deletingRemovesTheRow" classname="com.aus.deutschflow.ui.viewmodel.HistoryViewModelTest" time="0.025" />
+    <testcase name="theSearchFiltersOnText" classname="com.aus.deutschflow.ui.viewmodel.HistoryViewModelTest" time="0.041" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.PracticeAttemptStateTest" tests="3" failures="0" errors="0" skipped="0" time="0.241" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="movingToTheNextSentenceForgetsTheTranscriptToo" classname="com.aus.deutschflow.ui.viewmodel.PracticeAttemptStateTest" time="0.096" />
+    <testcase name="anAttemptLeavesScoresAVerdictAndATranscript" classname="com.aus.deutschflow.ui.viewmodel.PracticeAttemptStateTest" time="0.062" />
+    <testcase name="startError_isClearedOnAcceptedRetryAfterFailure" classname="com.aus.deutschflow.ui.viewmodel.PracticeAttemptStateTest" time="0.083" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.RoleplayViewModelTest" tests="4" failures="0" errors="0" skipped="0" time="1.010" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="switchingSceneMidTurnDropsTheOldReplyAndOpensTheNewScene" classname="com.aus.deutschflow.ui.viewmodel.RoleplayViewModelTest" time="0.573" />
+    <testcase name="leavingMidReplyCancelsTheTurnAndRetryStillWorks" classname="com.aus.deutschflow.ui.viewmodel.RoleplayViewModelTest" time="0.169" />
+    <testcase name="automaticSpeechCompletionSendsOnceWithoutManualStop" classname="com.aus.deutschflow.ui.viewmodel.RoleplayViewModelTest" time="0.153" />
+    <testcase name="returningAfterRestoreUsesTheRestoredConversationAndKeepsSparseTurns" classname="com.aus.deutschflow.ui.viewmodel.RoleplayViewModelTest" time="0.115" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" tests="10" failures="0" errors="0" skipped="0" time="2.372" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="clearAllProgressOnAnEmptyDatabaseIsHarmless" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.067" />
+    <testcase name="clearAllProgressTellsTheUserWhatItDid" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.047" />
+    <testcase name="encryptedBackupOwnsStreamsAcrossSuspensionAndRestoresData" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="2.030" />
+    <testcase name="backupOpenFailuresAreReported" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.056" />
+    <testcase name="clearAllProgressEmptiesTheLibraryTheHistoryAndTheStats" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.026" />
+    <testcase name="aStoredKeyIsAnnounced" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.014" />
+    <testcase name="removingTheKeyWithdrawsItAndLeavesTheLibrary" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.043" />
+    <testcase name="invalidImportClosesItsStreamAndKeepsExistingData" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.035" />
+    <testcase name="theStatCountsFollowTheDatabase" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.020" />
+    <testcase name="aRefusedKeyIsNotAnnounced" classname="com.aus.deutschflow.ui.viewmodel.SettingsViewModelTest" time="0.034" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" tests="7" failures="0" errors="0" skipped="0" time="1.490" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="completingTheDeckReArmsTheNextTabEntry" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.087" />
+    <testcase name="firstEntryLoadsTheSession" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.034" />
+    <testcase name="aDeckLoadedFromAnEmptyLibraryReloadsOnceTheLibraryFills" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.057" />
+    <testcase name="ensureSessionStartedTwiceBeforeTheLoadLandsLoadsOnce" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.032" />
+    <testcase name="tabSwitchDuringDrillAgainDoesNotReshuffle" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.637" />
+    <testcase name="drillAgainStillStartsAFreshSitting" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.084" />
+    <testcase name="returningToTheTabDoesNotDisturbTheSession" classname="com.aus.deutschflow.ui.viewmodel.StudySessionPersistenceTest" time="0.559" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" tests="14" failures="0" errors="0" skipped="0" time="2.318" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="elapsedTimeUsesPreviousReviewEvenWhenCardWasSavedToday" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.038" />
+    <testcase name="everyAnsweredCardIsBanked" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.305" />
+    <testcase name="awardsOnOneDayLeaveTheStreakAtOne" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.310" />
+    <testcase name="aCardAnsweredWellIsNotDueAgainToday" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.059" />
+    <testcase name="hardIsACorrectAnswerAndBanksXp" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.059" />
+    <testcase name="againKeepsTheCardAndBanksNothing" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.062" />
+    <testcase name="aGradeBeforeTheAnswerIsShownIsRefused" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.059" />
+    <testcase name="aReviewKeepsAnEditMadeInTheLibraryMidSession" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.036" />
+    <testcase name="theDaysActivityAccumulatesInOneRow" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.114" />
+    <testcase name="aSkipDuringASubmitDoesNotMoveTheDeck" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.056" />
+    <testcase name="aCardLeavesTheSessionOnceItIsAnswered" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.059" />
+    <testcase name="reviewAtImportedXpLimitsRemainsExportable" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.067" />
+    <testcase name="anEmptyLibraryBanksNothing" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="1.028" />
+    <testcase name="aCardDeletedMidSessionBanksNothingAndLeavesNoHistory" classname="com.aus.deutschflow.ui.viewmodel.StudyViewModelTest" time="0.066" />
+  </testsuite>
+  <testsuite name="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" tests="11" failures="0" errors="0" skipped="0" time="2.279" timestamp="2026-12-18T08:08:38" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="aSupersededInterrogationNeverWinsTheSheet" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="1.063" />
+    <testcase name="aFailedTranslationNeverReachesTheTranslationField" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.015" />
+    <testcase name="leavingDuringDialectReadCancelsMicrophoneStartAndAllowsRetry" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.014" />
+    <testcase name="clearingAStaleFailureLeavesANewerOneAlone" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.061" />
+    <testcase name="savingIsRejectedWhenEitherSideIsBlank" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="1.010" />
+    <testcase name="theTranscriptIsStoredEvenWhenTheTranslationFails" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.014" />
+    <testcase name="theTappedWordIsKeptBesideItsDictionaryForm" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.040" />
+    <testcase name="aRequestedSaveReportsThatItLanded" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.016" />
+    <testcase name="aFailedTranslationClearsTheLastGrammarNotes" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.017" />
+    <testcase name="aSaveTheDatabaseRefusesIsReportedNotThrown" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.010" />
+    <testcase name="aFailedTranslationIsReportedToTheUser" classname="com.aus.deutschflow.ui.viewmodel.TranscriptViewModelTest" time="0.019" />
+  </testsuite>
+</testsuites>

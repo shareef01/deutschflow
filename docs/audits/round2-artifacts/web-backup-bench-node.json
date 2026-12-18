@@ -1,0 +1,1 @@
+[{"cards":1000,"events":5000,"plainMiB":1.2,"encMiB":2.3,"exportPlainMs":43,"exportEncMs":83,"importEncMs":167,"heapPeakDeltaMiB":20,"imported":1000},{"cards":10000,"events":50000,"plainMiB":12.2,"encMiB":22.8,"exportPlainMs":352,"exportEncMs":472,"importEncMs":1129,"heapPeakDeltaMiB":130,"imported":10000}]

@@ -1,0 +1,1 @@
+{"chromium":"159.0.8154.6","firefox":"159.0","pbkdf2_desktop_ms":{"210000":{"median":26.6,"p95":30.1,"n":12},"600000":{"median":76.4,"p95":84.8,"n":12}},"note":"AMD Ryzen 7 4800H, Playwright-launched engines, WebCrypto deriveKey. Firefox timer coarsened to 0 ms and discarded."}
