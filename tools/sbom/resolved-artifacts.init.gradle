@@ -1,0 +1,51 @@
+// Gradle init script: writes the RESOLVED release runtime classpath of :app as JSON, using Gradle's
+// own resolution results (the files the build actually uses, per variant/classifier), not a walk of
+// the cache. Usage (see tools/sbom/README.md):
+//   ./gradlew --offline -I tools/sbom/resolved-artifacts.init.gradle :app:dfResolvedArtifacts -PdfSbomOut=/abs/out.json
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
+allprojects { p ->
+    p.afterEvaluate {
+        if (p.plugins.hasPlugin("com.android.application")) {
+            p.tasks.register("dfResolvedArtifacts") {
+                notCompatibleWithConfigurationCache("reads resolution results at execution time")
+                doLast {
+                    def out = project.findProperty("dfSbomOut")
+                    if (!out) throw new GradleException("pass -PdfSbomOut=/absolute/output.json")
+                    def conf = project.configurations.getByName("releaseRuntimeClasspath")
+                    def artifacts = []
+                    conf.incoming.artifactView { it.lenient = true }.artifacts.artifacts.each { a ->
+                        def id = a.id.componentIdentifier
+                        def entry = [file: a.file.absolutePath, fileName: a.file.name, variant: a.variant.displayName,
+                                     capabilities: a.variant.capabilities.collect { "${it.group}:${it.name}:${it.version}" }]
+                        if (id instanceof ModuleComponentIdentifier) {
+                            entry += [kind: "module", group: id.group, name: id.module, version: id.version]
+                        } else if (id instanceof ProjectComponentIdentifier) {
+                            entry += [kind: "project", name: id.projectPath]
+                        } else {
+                            entry += [kind: "other", name: id.displayName]
+                        }
+                        artifacts << entry
+                    }
+                    // Components in the graph that contributed no artifact file (BOMs, platforms, relocated POMs).
+                    def withFile = artifacts.findAll { it.kind == "module" }.collect { "${it.group}:${it.name}:${it.version}".toString() } as Set
+                    def metadataOnly = []
+                    conf.incoming.resolutionResult.allComponents.each { c ->
+                        def id = c.id
+                        if (id instanceof ModuleComponentIdentifier) {
+                            def key = "${id.group}:${id.module}:${id.version}".toString()
+                            if (!withFile.contains(key)) metadataOnly << [group: id.group, name: id.module, version: id.version]
+                        }
+                    }
+                    def android = project.extensions.getByName("android")
+                    def dc = android.defaultConfig
+                    def json = groovy.json.JsonOutput.toJson([
+                        application: [id: dc.applicationId, versionName: dc.versionName, versionCode: dc.versionCode],
+                        configuration: "releaseRuntimeClasspath", artifacts: artifacts, metadataOnly: metadataOnly])
+                    new File(out.toString()).text = json
+                }
+            }
+        }
+    }
+}
