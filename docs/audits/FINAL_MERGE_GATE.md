@@ -65,7 +65,7 @@ Trace retention (`retain-on-failure`) stays on. Neither recurred: three full thr
 | `npm audit` (all / `--omit=dev`) | 0 / 0 |
 | Shell guard tests | 18/18 |
 | SBOM generator self-test | 3/3 |
-| Playwright, official container `mcr.microsoft.com/playwright:v1.65.1-noble` (Chromium 159.0.8154.6, Firefox 159.0, WebKit 27.2), 275 tests in 21 files discovered, 3 consecutive full runs | chromium 147 passed / 6 skipped; firefox 56 / 3; webkit 56 / 3 in each run; 0 failed, 0 flaky; retries 0. Skips are the opt-in specs (perf ×, visual pixel comparison, SW A/B when its env var is unset). Counts are per project and overlap in file coverage across engines (the same test on three engines is three tests) |
+| Playwright, official container `mcr.microsoft.com/playwright:v1.65.1-noble` (Chromium 159.0.8154.6, Firefox 159.0, WebKit 27.2), 275 tests in 21 files discovered, 3 consecutive full runs | chromium 147 passed / 6 skipped; firefox 56 / 3; webkit 56 / 3 in each run; 0 failed, 0 flaky; retries 0. Skips are the opt-in specs (performance, visual pixel comparison, SW A/B when its env var is unset). Counts are per project and overlap in file coverage across engines (the same test on three engines is three tests) |
 | Opt-in SW A/B (`DEUTSCHFLOW_SW_UPDATE_DIRS`, two real builds), 3 engines | 9 passed |
 | Android JVM | 313 tests, 0 failures, 0 skipped (6 `TypedDraftTest` replace the previous 8, deliberately) |
 | Android lint | debug 0 errors / 8 warnings; release (clean snapshot of final tree) 0 errors / 9 warnings |
