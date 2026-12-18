@@ -81,7 +81,7 @@ test.describe("visual regression", () => {
         // No baseline images are committed in this checkout, so the comparison is
         // opt-in (DEUTSCHFLOW_VISUAL=1) rather than failing 24 tests by default. Run
         // without it, this spec verifies structure only; it is NOT a pixel check.
-        if (!process.env.CI && process.env.DEUTSCHFLOW_VISUAL === "1") {
+        if (process.env.DEUTSCHFLOW_VISUAL === "1") {
           await expect(page).toHaveScreenshot(`${route.name}-${vp.name}.png`, {
             animations: "disabled",
             caret: "hide",
