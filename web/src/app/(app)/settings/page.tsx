@@ -301,6 +301,8 @@ export default function SettingsPage() {
         />
       </div>
 
+      <p className="mt-2 px-1 text-label-medium text-on-surface-variant">{t("settings.aiPrivacy")}</p>
+
       <div className="mt-2 flex items-center justify-between gap-2 pl-1">
         <p className={`text-label-medium ${hasApiKey ? "text-on-surface-variant" : "text-error"}`}>
           {hasApiKey ? t("settings.apiKeySavedState") : t("settings.apiKeyNone")}
