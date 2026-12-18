@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeutschFlow linguistic evaluation case set",
+  "type": "object",
+  "required": ["schemaVersion", "cases"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "task", "input", "expected", "provenance"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "category": { "enum": ["article-gender", "plural", "grammar-case", "separable-verb", "reflexive-verb", "preposition-case", "translation", "ambiguity", "cefr-roleplay"] },
+          "task": { "enum": ["article", "plural", "case-of-phrase", "translate", "contains-all"] },
+          "cefr": { "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+          "input": { "type": "string" },
+          "expected": {
+            "type": "object",
+            "required": ["accepted"],
+            "properties": { "accepted": { "type": "array", "minItems": 1, "items": { "type": "string" } } }
+          },
+          "provenance": {
+            "type": "object",
+            "required": ["status", "source"],
+            "properties": {
+              "status": { "enum": ["draft", "verified"], "description": "Only verified cases enter authoritative scores." },
+              "source": { "type": "string", "description": "Independent reference (grammar, dictionary, human). Never a model that is being evaluated." },
+              "synthetic": { "type": "boolean" },
+              "reviewer": { "type": "string", "description": "Required when status is verified." },
+              "reviewedAt": { "type": "string", "description": "ISO date, required when status is verified." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "art-tisch",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Tisch",
+      "expected": {
+        "accepted": [
+          "der"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-frau",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Frau",
+      "expected": {
+        "accepted": [
+          "die"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-maedchen",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Mädchen",
+      "expected": {
+        "accepted": [
+          "das"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-see-lake",
+      "category": "ambiguity",
+      "task": "article",
+      "cefr": "A2",
+      "input": "See (lake)",
+      "expected": {
+        "accepted": [
+          "der"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-see-sea",
+      "category": "ambiguity",
+      "task": "article",
+      "cefr": "A2",
+      "input": "See (sea)",
+      "expected": {
+        "accepted": [
+          "die"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-bank-bench",
+      "category": "ambiguity",
+      "task": "article",
+      "cefr": "A2",
+      "input": "Bank (bench)",
+      "expected": {
+        "accepted": [
+          "die"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "pl-kind",
+      "category": "plural",
+      "task": "plural",
+      "cefr": "A1",
+      "input": "Kind",
+      "expected": {
+        "accepted": [
+          "Kinder"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "pl-buch",
+      "category": "plural",
+      "task": "plural",
+      "cefr": "A1",
+      "input": "Buch",
+      "expected": {
+        "accepted": [
+          "Bücher"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "pl-auto",
+      "category": "plural",
+      "task": "plural",
+      "cefr": "A1",
+      "input": "Auto",
+      "expected": {
+        "accepted": [
+          "Autos"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "case-warten-auf",
+      "category": "preposition-case",
+      "task": "case-of-phrase",
+      "cefr": "A2",
+      "input": "Ich warte auf den Bus (case of 'den Bus')",
+      "expected": {
+        "accepted": [
+          "Akkusativ"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "case-mit",
+      "category": "preposition-case",
+      "task": "case-of-phrase",
+      "cefr": "A1",
+      "input": "Ich fahre mit dem Bus (case of 'dem Bus')",
+      "expected": {
+        "accepted": [
+          "Dativ"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "sep-aufstehen",
+      "category": "separable-verb",
+      "task": "contains-all",
+      "cefr": "A1",
+      "input": "Ich stehe um sieben Uhr auf (separable verb infinitive)",
+      "expected": {
+        "accepted": [
+          "aufstehen"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "refl-freuen",
+      "category": "reflexive-verb",
+      "task": "contains-all",
+      "cefr": "A2",
+      "input": "Ich freue mich auf das Wochenende (reflexive verb infinitive)",
+      "expected": {
+        "accepted": [
+          "sich freuen"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "tr-haus",
+      "category": "translation",
+      "task": "translate",
+      "cefr": "A1",
+      "input": "Das Haus ist neu.",
+      "expected": {
+        "accepted": [
+          "the house is new",
+          "the house is new."
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    }
+  ]
+}
