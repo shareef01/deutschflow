@@ -228,7 +228,7 @@ jobs:
       # runs the smaller compatibility/speech-fallback/logout contract and pulls
       # Chromium in as its declared dependency.
       - name: Browser and accessibility tests
-        run: npx playwright test --project=chromium --project=webkit-smoke
+        run: npx playwright test --project=chromium --project=webkit
 
       - name: Upload Playwright report
         if: always()
@@ -296,7 +296,7 @@ jobs:
       # --no-deps: Chromium already ran in the job above, and this job owes only the
       # Firefox contract.
       - name: Firefox compatibility tests
-        run: npx playwright test --project=firefox-smoke --no-deps
+        run: npx playwright test --project=firefox --no-deps
 
       - name: Upload Playwright report
         if: always()

@@ -5,6 +5,18 @@ import { STORAGE_STATE, TEST_PASSWORD, TEST_SESSION_SECRET } from "./tests/globa
  * Browser tests and screenshot capture use the production build so they can
  * exercise the service worker.
  */
+/**
+ * Specs the non-Chromium engines run. Round 3 ran four; Round 4 widens to every
+ * spec except those that depend on Chromium-only behaviour (see below) so that
+ * "smoke" is no longer the whole story. A spec is excluded only with a reason.
+ */
+const CROSS_ENGINE = new RegExp(
+  "(?:" + [
+    "compatibility", "speech-fallback", "logout-flow", "runtime-failures",
+    "learning-flows", "smoke", "async-draft", "ai-disclosure", "lifecycle-regressions",
+  ].join("|") + ")\\.spec\\.ts"
+);
+
 export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.spec.ts",
@@ -43,14 +55,14 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
     {
-      name: "firefox-smoke",
-      testMatch: /(?:compatibility|speech-fallback|logout-flow|runtime-failures)\.spec\.ts/,
+      name: "firefox",
+      testMatch: CROSS_ENGINE,
       use: { browserName: "firefox" },
       dependencies: ["chromium"],
     },
     {
-      name: "webkit-smoke",
-      testMatch: /(?:compatibility|speech-fallback|logout-flow|runtime-failures)\.spec\.ts/,
+      name: "webkit",
+      testMatch: CROSS_ENGINE,
       use: { browserName: "webkit" },
       dependencies: ["chromium"],
     },
