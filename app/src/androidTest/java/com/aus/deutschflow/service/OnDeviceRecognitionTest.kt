@@ -2,8 +2,12 @@ package com.aus.deutschflow.service
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -16,9 +20,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * The only test that proves recognition really is on-device.
@@ -49,6 +57,58 @@ class OnDeviceRecognitionTest {
     private companion object { const val TAG = "OnDeviceRecognitionTest" }
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /**
+     * Release-gate mode: `-e requireOnDeviceGerman true`. In gate mode a missing prerequisite (microphone
+     * permission, API 33+, on-device engine, installed German model) is a FAILURE, because for the
+     * NF-017 release gate neither a skip nor an early return counts as a pass. Without the argument
+     * (CI emulators, ordinary runs) the same unmet prerequisites are reported as ASSUMPTION skips, which
+     * the runner records as skipped (status -4) instead of as a silent pass.
+     */
+    private val gate: Boolean
+        get() = InstrumentationRegistry.getArguments().getString("requireOnDeviceGerman") == "true"
+
+    private fun prerequisite(met: Boolean, message: String) {
+        if (met) return
+        if (gate) fail("NF-017 prerequisite not met: $message")
+        assumeTrue("NF-017 prerequisite not met (skipped, NOT a pass): $message", met)
+    }
+
+    /** Languages whose on-device model is actually installed, asked of the on-device engine itself. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun installedOnDeviceLanguages(): List<String> {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val latch = CountDownLatch(1)
+        var installed: List<String>? = null
+        var errorCode = -1
+        var recognizer: SpeechRecognizer? = null
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            inst.runOnMainSync { recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+            inst.runOnMainSync {
+                recognizer?.checkRecognitionSupport(intent, executor, object : RecognitionSupportCallback {
+                    override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                        installed = recognitionSupport.installedOnDeviceLanguages
+                        latch.countDown()
+                    }
+                    override fun onError(error: Int) {
+                        errorCode = error
+                        latch.countDown()
+                    }
+                })
+            }
+            assertTrue("the on-device engine did not answer checkRecognitionSupport in 15s", latch.await(15, TimeUnit.SECONDS))
+        } finally {
+            inst.runOnMainSync { recognizer?.destroy() }
+            executor.shutdown()
+        }
+        val result = installed
+        if (result == null) fail("checkRecognitionSupport failed with error $errorCode")
+        return result ?: emptyList()
+    }
 
     /**
      * The on-device engine can actually be built.
@@ -94,17 +154,21 @@ class OnDeviceRecognitionTest {
      */
     @Test
     fun aGermanSessionRunsOnTheOnDeviceEngine() = runBlocking {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            Log.i(TAG, "no RECORD_AUDIO permission on this device; skipping the live microphone session")
-            return@runBlocking
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-        ) {
-            Log.i(TAG, "no on-device recognition on this device; skipping")
-            return@runBlocking
+        prerequisite(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+            "RECORD_AUDIO is not granted; run: adb -s <serial> shell pm grant com.aus.deutschflow.debug android.permission.RECORD_AUDIO"
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            prerequisite(SpeechRecognizer.isOnDeviceRecognitionAvailable(context), "this device has no on-device recognition engine")
+            if (gate) {
+                // Direct evidence from the on-device engine that the German model is installed; a
+                // timeout or no-match from the session below is not accepted without it.
+                val installed = installedOnDeviceLanguages()
+                Log.i(TAG, "installed on-device languages: $installed")
+                assertTrue("the German on-device model is not installed (installed: $installed)", installed.any { it.equals("de-DE", ignoreCase = true) })
+            }
+        } else if (gate) {
+            fail("NF-017 prerequisite not met: the on-device engine needs API 33+ (this device is API ${Build.VERSION.SDK_INT})")
         }
 
         val helper = SpeechRecognizerHelper(context)
@@ -142,5 +206,16 @@ class OnDeviceRecognitionTest {
         assertNotEquals("the session never started", startFailed, error)
         assertNotEquals("no recognition service was found", unavailable, error)
         assertNotEquals("on-device recognition was reported unavailable", onDeviceUnavailable, error)
+
+        if (gate) {
+            // Silence on a working German on-device engine ends one of two ways; any other outcome (a
+            // generic or network error, say) is not evidence that the on-device engine ran.
+            val timeout = context.getString(R.string.speech_error_timeout)
+            val noMatch = context.getString(R.string.speech_error_no_match)
+            assertTrue(
+                "unexpected outcome for a silent German session: error=$error final='${helper.finalText.value}'",
+                error == timeout || error == noMatch || helper.finalText.value.isNotBlank()
+            )
+        }
     }
 }
