@@ -111,6 +111,8 @@ class RoundTripAndroidTest {
 
     @Test
     fun phaseImport() = runBlocking {
+        // Driven phase: only meaningful once tools/roundtrip/run.sh has placed the web files.
+        org.junit.Assume.assumeTrue("web files not supplied; run tools/roundtrip/run.sh", File(dir, "web-modified.json").exists())
         for ((file, passphrase) in listOf("web-modified.json" to null, "web-modified.enc.json" to pass)) {
             val db = newDb()
             try {
