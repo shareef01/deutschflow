@@ -37,7 +37,9 @@ const APP_SHELL = [...APP_SHELL_ROUTES, ...STATIC_ASSETS];
 
 /** Hashed build assets (same origin, under /_next/static) that a page's HTML refers to. */
 function staticAssetsIn(html) {
-  return html.match(/\/_next\/static\/[A-Za-z0-9_\-./%~@]+\.(?:js|css|woff2?)/g) || [];
+  // Same-origin by construction (root-relative paths only). A deployment-id query (?dpl=...) is kept:
+  // the cache is keyed by full URL, so dropping it would store a copy the page never asks for.
+  return html.match(/\/_next\/static\/[A-Za-z0-9_\-./%~@]+\.(?:js|css|woff2?)(?:\?[A-Za-z0-9_\-=.%]+)?/g) || [];
 }
 
 self.addEventListener("install", (event) => {
@@ -103,6 +105,25 @@ const SESSION_STORE_NAME = "auth";
 
 let currentSessionEpoch = Date.now();
 let isSessionTerminated = false;
+
+/**
+ * Advances whenever the gate is known to accept the session (a protected 200, or a sign-in
+ * message). A refusal observed before an advance is outdated by it, so its late, asynchronous
+ * confirmation must not purge the cache of the newer session.
+ */
+let authGeneration = 0;
+
+/**
+ * Cache mutations that depend on session state run one at a time. A write that has already
+ * passed its checks can otherwise complete between the purge's key listing and its deletes,
+ * leaving a protected route behind.
+ */
+let cacheQueue = Promise.resolve();
+function exclusive(task) {
+  const run = cacheQueue.then(task, task);
+  cacheQueue = run.catch(() => {});
+  return run;
+}
 
 function openSessionDb() {
   return new Promise((resolve, reject) => {
@@ -199,8 +220,13 @@ function isProtectedAppRoute(pathname) {
 
 /** Explicitly remove cached private app shell and navigation routes upon logout */
 async function purgeAppShellCache() {
+  // Flags first and synchronously, so any write queued behind this purge re-checks them.
   currentSessionEpoch = Date.now();
   isSessionTerminated = true;
+  return exclusive(purgeNow);
+}
+
+async function purgeNow() {
   await setPersistentSessionLoggedOut(true);
 
   let caughtError = null;
@@ -282,11 +308,41 @@ self.addEventListener("message", (event) => {
         })
     );
   } else if (event.data && event.data.type === "SESSION_ESTABLISHED") {
+    authGeneration++;
     currentSessionEpoch = Date.now();
     isSessionTerminated = false;
     event.waitUntil(setPersistentSessionLoggedOut(false));
   }
 });
+
+/**
+ * A navigation was answered with an opaque redirect (it is fetched with redirect "manual", so
+ * the target is hidden). Was it the gate refusing the session? Ask where the same URL ends up.
+ *
+ *  - lands on /login: refused. Purge the protected shell, so it is not an offline fallback.
+ *  - lands elsewhere: an ordinary redirect (the start_url "/" goes to /transcript). No purge.
+ *  - the probe itself failed: unknown. A protected route that redirects at all is, in this app,
+ *    a refusal, so purge (private content on a shared device outweighs an offline cache that
+ *    the next online visit rebuilds); the start_url "/" redirects when everything is fine, so
+ *    there the unknown is left alone.
+ * If the gate has accepted the session since this refusal (authGeneration moved), the refusal
+ * is outdated and nothing is purged. IndexedDB learner data is never touched.
+ */
+async function denyIfRefused(request, generation) {
+  let toLogin = null;
+  try {
+    const probe = await fetch(request.url, { credentials: "same-origin", redirect: "follow" });
+    toLogin = new URL(probe.url).pathname === "/login";
+    try { await probe.body?.cancel(); } catch { /* body already consumed or locked */ }
+  } catch {
+    toLogin = null;
+  }
+  if (generation !== authGeneration) return;
+  const isRoot = new URL(request.url).pathname === "/";
+  if (toLogin === true || (toLogin === null && !isRoot)) {
+    try { await purgeAppShellCache(); } catch { /* reported by the message path; nothing to tell a navigation */ }
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -345,13 +401,7 @@ self.addEventListener("fetch", (event) => {
           // section 5. Probe where it goes (same-origin, following) and purge on /login.
           // The browser still receives the original redirect and follows it itself.
           if (response.type === "opaqueredirect") {
-            event.waitUntil(
-              fetch(request.url, { credentials: "same-origin", redirect: "follow" })
-                .then((probe) => {
-                  if (new URL(probe.url).pathname === "/login") return purgeAppShellCache();
-                })
-                .catch(() => {})
-            );
+            event.waitUntil(denyIfRefused(request, authGeneration));
             return response;
           }
 
@@ -383,24 +433,25 @@ self.addEventListener("fetch", (event) => {
           // else clears them, so consulting them here meant a single logout or cookie
           // expiry disabled caching, and with it offline boot, for good.
           isSessionTerminated = false;
+          authGeneration++;
 
           // Attach cache write to event lifetime via event.waitUntil to prevent detached write drops.
           // The flag is cleared first so a logout arriving meanwhile, whose write is
           // queued behind this one, is the state that persists.
           const copy = response.clone();
           event.waitUntil(
-            setPersistentSessionLoggedOut(false)
-              .then(() => caches.open(CACHE_NAME))
-              .then(async (cache) => {
-                // Double check before committing write to cache
-                if (isSessionTerminated || currentSessionEpoch !== requestEpoch) {
-                  return;
-                }
-                await cache.put(request, copy);
-              })
-              .catch((err) => {
-                console.warn("Service worker navigation cache write failed:", err);
-              })
+            exclusive(async () => {
+              // Checked inside the queue: a purge that was enqueued first has already run
+              // and set these, so a late response cannot restore what it removed.
+              if (isSessionTerminated || currentSessionEpoch !== requestEpoch) return;
+              await setPersistentSessionLoggedOut(false);
+              if (isSessionTerminated || currentSessionEpoch !== requestEpoch) return;
+              const cache = await caches.open(CACHE_NAME);
+              if (isSessionTerminated || currentSessionEpoch !== requestEpoch) return;
+              await cache.put(request, copy);
+            }).catch((err) => {
+              console.warn("Service worker navigation cache write failed:", err);
+            })
           );
 
           return response;
