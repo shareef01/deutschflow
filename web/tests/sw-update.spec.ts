@@ -1,5 +1,6 @@
 import { test, expect, type Browser } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { STORAGE_STATE, TEST_PASSWORD, TEST_SESSION_SECRET } from "./global-setup";
 
@@ -119,37 +120,50 @@ test.describe("service worker update A to B", () => {
     return { context, page };
   }
 
-  test("a new build installs next to the old one, is precached, and the app still boots offline", async ({ browser }) => {
+  test("old clients stay usable while B waits; closing them lets B control a fresh client that starts offline with data intact", async ({ browser }, testInfo) => {
     const { context, page } = await openOnA(browser);
-    const [cacheA] = await cacheNames(page);
-    expect(cacheA).toBe("deutschflow-buildA");
+    expect(await cacheNames(page)).toEqual(["deutschflow-buildA"]);
+
+    // Learner data created under A must survive the update.
+    const file = testInfo.outputPath("seed.json");
+    writeFileSync(file, JSON.stringify({
+      format: "deutschflow-library", version: 4, exportedAt: "2026-12-01T00:00:00.000Z",
+      vocabulary: [{ id: 1, germanText: "Updatewort", germanTextKey: "updatewort", englishTranslation: "update word", timestamp: 1_700_000_000_000,
+        exampleSentence: "", article: "das", plural: "", conjugation: "", synonyms: "", antonyms: "", nextReview: 0, interval: 0, easeFactor: 2.5,
+        reviewCount: 0, remoteId: "00000000-0000-4000-8000-0000000000bb", lastModifiedAt: 1_700_000_100_000 }],
+      transcripts: [], userStats: [], activityLog: [], reviewEvents: [], roleplayMessages: [],
+    }));
+    await page.goto(`${ORIGIN}/settings`);
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await expect(page.getByText(/Library restored|Import completed/).first()).toBeVisible();
 
     await stop(server);
     server = startServer(DIRS[1]);
     await waitFor(true);
 
-    await page.goto(`${ORIGIN}/transcript`);
-    // Build B must be installed: either already active, or waiting behind A.
-    // Activation latency is NOT asserted: with the debugger attached, A can keep a
-    // pending event and B has been observed to stay "waiting" for over a minute
-    // (NF-007). Real browsers stop an idle worker after about 30 s; not verified here.
-    await expect
-      .poll(async () => {
-        const w = await workerVersions(page);
-        return [w.active, w.waiting, w.installing].includes("buildB");
-      }, { timeout: 20_000 })
-      .toBe(true);
-    await expect.poll(async () => (await cacheNames(page)).includes("deutschflow-buildB"), { timeout: 20_000 }).toBe(true);
-    const w = await workerVersions(page);
-    test.info().annotations.push({ type: "activation", description: JSON.stringify(w) });
-    if (w.active === "buildB") {
-      // Once B is active, A's cache must be gone.
-      await expect.poll(() => cacheNames(page), { timeout: 20_000 }).toEqual(["deutschflow-buildB"]);
-    }
+    // The old page asks the new server; B must install (and precache) without breaking this client.
+    await page.goto(`${ORIGIN}/vocabulary`);
+    await expect.poll(async () => { const w = await workerVersions(page); return [w.active, w.waiting].includes("buildB"); }, { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await cacheNames(page)).includes("deutschflow-buildB"), { timeout: 30_000 }).toBe(true);
+    const during = await workerVersions(page);
+    testInfo.annotations.push({ type: "state-with-old-client-open", description: JSON.stringify(during) });
+    await expect(page.getByText("Updatewort", { exact: true })).toBeVisible(); // the open client keeps working
 
-    await context.setOffline(true);
-    await reloadAllowingControllerSwap(page);
-    await expect(page.locator("h1")).toBeVisible();
+    // User-supported transition: close every old client, then open a new one.
+    await page.close();
+    const fresh = await context.newPage();
+    await fresh.goto(`${ORIGIN}/vocabulary`);
+    await expect.poll(async () => (await workerVersions(fresh)).active, { timeout: 30_000 }).toBe("buildB");
+    await expect.poll(() => cacheNames(fresh), { timeout: 30_000 }).toEqual(["deutschflow-buildB"]);
+    await expect(fresh.getByText("Updatewort", { exact: true })).toBeVisible();
+    // The new build controls this client (not merely registered).
+    await fresh.reload();
+    await expect.poll(() => fresh.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "")).toContain("v=buildB");
+
+    // B starts with the server gone, from its own cache, with the learner's data.
+    await stop(server);
+    await fresh.goto(`${ORIGIN}/vocabulary`);
+    await expect(fresh.getByText("Updatewort", { exact: true })).toBeVisible();
     await context.close();
   });
 

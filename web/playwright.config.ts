@@ -13,7 +13,7 @@ import { STORAGE_STATE, TEST_PASSWORD, TEST_SESSION_SECRET } from "./tests/globa
 const CROSS_ENGINE = new RegExp(
   "(?:" + [
     "compatibility", "speech-fallback", "logout-flow", "runtime-failures",
-    "learning-flows", "smoke", "async-draft", "ai-disclosure", "lifecycle-regressions", "offline-start",
+    "learning-flows", "smoke", "async-draft", "ai-disclosure", "lifecycle-regressions", "offline-start", "sw-update",
   ].join("|") + ")\\.spec\\.ts"
 );
 
