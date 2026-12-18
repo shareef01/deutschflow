@@ -7,7 +7,11 @@ import { readFileSync } from "node:fs";
  */
 async function configure(page: Page) {
   await page.goto("/settings");
-  await page.getByLabel("Groq API key", { exact: true }).fill("audit-test-key");
+  // Filling before the page has hydrated is lost on slower engines; retry until Save enables.
+  await expect(async () => {
+    await page.getByLabel("Groq API key", { exact: true }).fill("audit-test-key");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("A key is saved on this device.", { exact: true })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "OK", exact: true }).click();

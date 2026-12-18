@@ -8,9 +8,14 @@ import { TestServer } from "./helpers/next-server";
  * browser's network emulated. After one online visit the app must start from the
  * worker's cache, and learner data saved earlier must still be there.
  */
-const server = new TestServer(process.cwd(), 3302);
+// One server per worker: engines run in parallel, and a shared port let one engine's
+// stop() take the server from another that was mid-test.
+let server: TestServer;
 test.describe.configure({ mode: "serial" });
-test.beforeAll(() => server.start());
+test.beforeAll(async (_fixtures, testInfo) => {
+  server = new TestServer(process.cwd(), 3310 + testInfo.parallelIndex);
+  await server.start();
+});
 test.afterAll(() => server.stop());
 
 const archive = {
