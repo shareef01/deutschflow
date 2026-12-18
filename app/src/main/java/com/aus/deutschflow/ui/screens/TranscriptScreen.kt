@@ -214,6 +214,29 @@ fun TranscriptScreen(
     }
 }
 
+/**
+ * When a submitted typed sentence may leave the field (NF-004). It leaves only after
+ * the request has been seen to run and then ended with a translation and no error,
+ * and only if the field still holds the submitted text, so a newer edit survives.
+ */
+internal object TypedDraft {
+    enum class Outcome { WAIT, SAW_BUSY, CLEAR, KEEP }
+
+    fun resolve(
+        submitted: String,
+        current: String,
+        sawBusy: Boolean,
+        isBusy: Boolean,
+        translation: String,
+        error: String?
+    ): Outcome = when {
+        isBusy -> Outcome.SAW_BUSY
+        !sawBusy -> Outcome.WAIT
+        translation.isNotBlank() && error == null && current == submitted -> Outcome.CLEAR
+        else -> Outcome.KEEP
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TranscriptContent(
@@ -252,6 +275,23 @@ private fun TranscriptContent(
     // TypedInput from different places, so state kept inside it was dropped on
     // every rotation, along with whatever the user had typed.
     var typedText by rememberSaveable { mutableStateOf("") }
+    // NF-004: the typed sentence stays in the field until its translation has
+    // succeeded. Clearing it when the ViewModel merely accepted the text lost the
+    // learner's only copy whenever the request failed. [draftSawBusy] guards the
+    // moment between acceptance and the busy flag rising.
+    var pendingDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftSawBusy by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isBusy, translation, errorState) {
+        val draft = pendingDraft
+        if (draft != null) {
+            when (TypedDraft.resolve(draft, typedText, draftSawBusy, isBusy, translation, errorState)) {
+                TypedDraft.Outcome.WAIT -> {}
+                TypedDraft.Outcome.SAW_BUSY -> draftSawBusy = true
+                TypedDraft.Outcome.CLEAR -> { typedText = ""; pendingDraft = null; draftSawBusy = false }
+                TypedDraft.Outcome.KEEP -> { pendingDraft = null; draftSawBusy = false }
+            }
+        }
+    }
 
     val hasTranscript = partialText.isNotEmpty() || finalText.isNotEmpty()
     val isIdle = !hasTranscript && !isListening && !isBusy
@@ -517,6 +557,7 @@ private fun TranscriptContent(
                                 onTextChange = { typedText = it },
                                 isBusy = isBusy,
                                 onSubmit = onSubmitTyped,
+                                onSubmitted = { pendingDraft = it; draftSawBusy = false },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = Spacing.md, vertical = Spacing.xs)
@@ -558,6 +599,7 @@ private fun TranscriptContent(
                                     onTextChange = { typedText = it },
                                     isBusy = isBusy,
                                     onSubmit = onSubmitTyped,
+                                onSubmitted = { pendingDraft = it; draftSawBusy = false },
                                     compact = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -756,8 +798,9 @@ private val CompactHaloSize = 88.dp
  * A field for typed German and the button that sends it.
  *
  * Inert while a translation is in flight, for the reason the microphone is: an older
- * answer would land on the newer sentence. The field is cleared only once the
- * ViewModel accepts the text, so a refused submit does not throw away what was typed.
+ * answer would land on the newer sentence. The field is cleared by the caller only
+ * after the translation succeeds, so neither a refused submit nor a failed request
+ * throws away what was typed.
  *
  * [compact] is one row - the field, then a send button beside it - with the label
  * moved into the placeholder, for the landscape dock where the stacked field, label
@@ -769,6 +812,7 @@ private fun TypedInput(
     onTextChange: (String) -> Unit,
     isBusy: Boolean,
     onSubmit: (String) -> Boolean,
+    onSubmitted: (String) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
@@ -776,7 +820,8 @@ private fun TypedInput(
     val canSubmit = !isBusy && text.isNotBlank()
     val submit = {
         if (canSubmit && onSubmit(text)) {
-            onTextChange("")
+            // The draft stays until the translation succeeds; see TranscriptContent.
+            onSubmitted(text)
             // Out of the way, so the translation that is about to arrive is visible.
             keyboard?.hide()
         }
