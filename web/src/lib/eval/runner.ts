@@ -36,7 +36,9 @@ export interface EvalReport {
   draft: { cases: number; passed: number; rate: number } | null;
 }
 
-const MODEL_SOURCE = /\b(gpt|claude|llama|groq|gemini|model|llm|ai[- ]generated)\b/i;
+// Substring match on purpose: "ChatGPT" and "Claude-3" must not slip past a word boundary.
+// A false positive only forces a clearer source description, which is the safe direction.
+const MODEL_SOURCE = /gpt|claude|anthropic|openai|llama|groq|gemini|mistral|deepseek|qwen|copilot|bard|\bmodel\b|\bllm\b|ai[- ]generated/i;
 
 export function validateCaseSet(set: unknown): asserts set is EvalCaseSet {
   if (!set || typeof set !== "object") throw new Error("Case set must be an object.");
@@ -62,6 +64,12 @@ export function validateCaseSet(set: unknown): asserts set is EvalCaseSet {
 const normalize = (s: string) =>
   s.normalize("NFC").toLowerCase().replace(/[.!?"'`*]/g, "").replace(/\s+/g, " ").trim();
 
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whole-word containment, Unicode aware, so "aufstehen" is not found inside "verstehenaufstehenden". */
+function containsWord(text: string, word: string): boolean {
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(word)}($|[^\\p{L}\\p{N}])`, "u").test(text);
+}
+
 /** Scores one answer. Article/plural/case need an exact normalized match; translations accept listed variants; contains-all needs every accepted token. */
 export function scoreAnswer(c: EvalCase, answer: string): boolean {
   const got = normalize(answer);
@@ -73,7 +81,7 @@ export function scoreAnswer(c: EvalCase, answer: string): boolean {
     case "translate":
       return accepted.includes(got);
     case "contains-all":
-      return accepted.every((a) => got.includes(a));
+      return accepted.every((a) => containsWord(got, a));
   }
 }
 

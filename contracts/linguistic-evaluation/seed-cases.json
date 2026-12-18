@@ -239,6 +239,176 @@
         "source": "Author-written from standard German reference grammar facts; not reviewed by a human German expert.",
         "synthetic": true
       }
+    },
+    {
+      "id": "art-loeffel",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Löffel",
+      "expected": {
+        "accepted": [
+          "der"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-zeitung",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Zeitung",
+      "expected": {
+        "accepted": [
+          "die"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-buch",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Buch",
+      "expected": {
+        "accepted": [
+          "das"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-computer",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Computer",
+      "expected": {
+        "accepted": [
+          "der"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-auto",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Auto",
+      "expected": {
+        "accepted": [
+          "das"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-katze",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Katze",
+      "expected": {
+        "accepted": [
+          "die"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "art-strasse",
+      "category": "article-gender",
+      "task": "article",
+      "cefr": "A1",
+      "input": "Straße",
+      "expected": {
+        "accepted": [
+          "die"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "pl-mann",
+      "category": "plural",
+      "task": "plural",
+      "cefr": "A1",
+      "input": "Mann",
+      "expected": {
+        "accepted": [
+          "Männer"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "pl-haus",
+      "category": "plural",
+      "task": "plural",
+      "cefr": "A1",
+      "input": "Haus",
+      "expected": {
+        "accepted": [
+          "Häuser"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
+    },
+    {
+      "id": "pl-apfel",
+      "category": "plural",
+      "task": "plural",
+      "cefr": "A1",
+      "input": "Apfel",
+      "expected": {
+        "accepted": [
+          "Äpfel"
+        ]
+      },
+      "provenance": {
+        "status": "draft",
+        "source": "Author-written from standard German reference grammar facts (checkable in Duden or Wiktionary); written by an AI coding agent, not reviewed by a human German expert.",
+        "synthetic": true
+      }
     }
   ]
 }

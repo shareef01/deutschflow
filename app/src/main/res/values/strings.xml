@@ -245,6 +245,7 @@
     <string name="settings_section_data">Data Management</string>
 
     <string name="settings_api_key_label">Groq API Key</string>
+    <string name="settings_ai_privacy">When you translate, look up a word or practice a roleplay, the text you submit (including your transcript and earlier roleplay turns) is sent directly from this device to Groq, using your key. Groq\'s own terms and privacy policy apply. Nothing is sent to Groq until you use one of these features.</string>
     <string name="settings_api_key_active">Key Configured</string>
     <string name="settings_api_key_not_set">Not Configured</string>
     <string name="settings_api_key_placeholder">Paste your API key here</string>

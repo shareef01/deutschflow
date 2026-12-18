@@ -52,4 +52,31 @@ describe("linguistic evaluation infrastructure (mocked provider only)", () => {
     const sep = seed.cases.find((c) => c.id === "sep-aufstehen")!;
     expect(scoreAnswer(sep, "Aufstehen")).toBe(true);
   });
+
+  it("rejects model-named ground truth however the name is written", () => {
+    const base = seed.cases[0];
+    for (const source of ["ChatGPT", "answer from Claude Sonnet", "DeepSeek output", "Copilot", "Mistral Large", "OpenAI", "Anthropic API", "Qwen"]) {
+      expect(() =>
+        validateCaseSet({ schemaVersion: 1, cases: [{ ...base, provenance: { status: "verified", source, reviewer: "x", reviewedAt: "2026-01-01" } }] }),
+      ).toThrow(/model/);
+    }
+    expect(() =>
+      validateCaseSet({ schemaVersion: 1, cases: [{ ...base, provenance: { status: "verified", source: "Duden online, Tisch", reviewer: "x", reviewedAt: "2026-01-01" } }] }),
+    ).not.toThrow();
+  });
+
+  it("contains-all matches whole words, not fragments inside other words", () => {
+    const refl = seed.cases.find((c) => c.id === "refl-freuen")!;
+    expect(scoreAnswer(refl, "sich freuen")).toBe(true);
+    expect(scoreAnswer(refl, "Das Verb ist: sich freuen.")).toBe(true);
+    expect(scoreAnswer(refl, "unsich freuende")).toBe(false);
+    const sep = seed.cases.find((c) => c.id === "sep-aufstehen")!;
+    expect(scoreAnswer(sep, "verstehenaufstehenden")).toBe(false);
+  });
+
+  it("a verified-only report ignores draft cases entirely", async () => {
+    const set: EvalCaseSet = { schemaVersion: 1, cases: seed.cases.slice(0, 3) };
+    const report = await runEvaluation(set, async (c) => c.expected.accepted[0]);
+    expect(report.authoritative).toBeNull();
+  });
 });

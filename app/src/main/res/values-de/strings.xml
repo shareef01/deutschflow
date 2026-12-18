@@ -242,6 +242,7 @@
     <string name="settings_storage_local">Deine Lernbibliothek wird auf diesem Gerät gespeichert.</string>
     <string name="settings_section_data">Datenverwaltung</string>
     <string name="settings_api_key_label">Groq-API-Schlüssel</string>
+    <string name="settings_ai_privacy">Wenn du übersetzt, ein Wort nachschlägst oder ein Rollenspiel übst, wird der eingegebene Text (auch dein Transkript und frühere Rollenspiel-Beiträge) direkt von diesem Gerät mit deinem Schlüssel an Groq gesendet. Es gelten die Bedingungen und die Datenschutzerklärung von Groq. Ohne diese Funktionen wird nichts an Groq gesendet.</string>
     <string name="settings_api_key_active">Schlüssel eingerichtet</string>
     <string name="settings_api_key_not_set">Nicht eingerichtet</string>
     <string name="settings_api_key_placeholder">Füge hier deinen API-Schlüssel ein</string>
