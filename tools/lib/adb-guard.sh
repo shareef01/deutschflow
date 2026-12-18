@@ -44,3 +44,24 @@ df_assert_ok() {
   local out="$1" n="$2" word="tests"; [ "$n" = "1" ] && word="test"
   grep -q "^OK ($n $word)$" "$out" || df_die "instrumentation did not report exactly OK ($n $word); see $out"
 }
+
+# Creates a NEW, uniquely named run directory inside an existing output parent and sets OUT.
+# Nothing is ever deleted or overwritten: a harness result can only ever go into a directory this
+# call just created (mktemp -d), so a caller-supplied path cannot lose files. Call it AFTER
+# df_guard_target (no host mutation before the target is authorised).
+# Parent rules (refused with exit 2 otherwise): must already exist, be a real directory (not a
+# symlink), be writable, and not look like a source tree (a repository, Gradle project or Node
+# project), so a repository or baseline/candidate directory handed over by mistake is untouched.
+# With no parent given, the system temporary directory is used.
+df_make_run_dir() {
+  local parent="${1:-${TMPDIR:-/tmp}}" prefix="$2"
+  [ -e "$parent" ] || df_die "output parent '$parent' does not exist (it is not created for you)"
+  [ ! -L "$parent" ] || df_die "output parent '$parent' is a symlink"
+  [ -d "$parent" ] || df_die "output parent '$parent' is not a directory"
+  [ -w "$parent" ] || df_die "output parent '$parent' is not writable"
+  if [ -e "$parent/.git" ] || [ -e "$parent/gradlew" ] || [ -e "$parent/settings.gradle.kts" ] || [ -e "$parent/package.json" ]; then
+    df_die "output parent '$parent' looks like a source tree; pass an empty or scratch directory"
+  fi
+  OUT="$(mktemp -d "$parent/$prefix.XXXXXX")" || df_die "could not create a run directory in '$parent'"
+  echo "RESULTS: $OUT" >&2
+}

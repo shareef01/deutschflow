@@ -35,11 +35,12 @@ case "$*" in *install*) echo "GRADLE INSTALL TASK USED (would deploy to every de
 G
 chmod +x "$W/base/gradlew"
 
+mkdir -p "$W/outparent"
 PASS=0; FAIL=0
 run() { # name expected(0|refuse|fail) -- env assignments...; runs the upgrade harness
   local name="$1" expect="$2"; shift 2
   : >"$LOG"
-  ( env "$@" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$ROOT/tools/upgrade/run.sh" "$W/base" "$W/base" "$W/out" >"$W/stdout" 2>&1 ); local rc=$?
+  ( env "$@" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$ROOT/tools/upgrade/run.sh" "$W/base" "$W/base" "$W/outparent" >"$W/stdout" 2>&1 ); local rc=$?
   local ok=1
   case "$expect" in
     refuse) [ $rc -eq 2 ] && ! grep -qE "uninstall|^-s [^ ]+ install|^install|GRADLE" "$LOG" || ok=0;;
@@ -65,11 +66,71 @@ if grep -E "^-s emulator-5556|^-s R58" "$LOG" >/dev/null; then FAIL=$((FAIL+1));
 run "build failure stops safely" fail "${GOOD[@]}" FAKE_GRADLE_FAIL=1
 run "seed reporting OK (0 tests) is a failure, not a pass" fail "${GOOD[@]}" "FAKE_SEED=OK (0 tests)"
 run "failing verify is a failure" fail "${GOOD[@]}" "FAKE_VERIFY=FAILURES!!!"
-# stale intermediate files must not satisfy a run: out dir is recreated
-mkdir -p "$W/out"; echo "OK (1 test)" >"$W/out/seed.log"
-run "stale seed.log cannot masquerade as a result" fail "${GOOD[@]}" "FAKE_SEED=Process crashed" 
-# the round-trip harness uses the same guard: without opt-in it must stop before Gradle or adb mutation
-: >"$LOG"; ( env ADB="$W/adb" FAKE_LOG="$LOG" DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 "FAKE_DEVICES=emulator-5554\tdevice\n" "$ROOT/tools/roundtrip/run.sh" "$W/rt" >"$W/stdout" 2>&1 ); rc=$?
-if [ $rc -eq 2 ] && ! grep -qE "install|uninstall|GRADLE" "$LOG"; then PASS=$((PASS+1)); echo "ok   roundtrip harness refused without opt-in"; else FAIL=$((FAIL+1)); echo "FAIL roundtrip guard (rc=$rc)"; fi
+# stale intermediate files must not satisfy a run: every run writes into a NEW directory
+echo "OK (1 test)" >"$W/outparent/seed.log"
+run "stale seed.log in the output parent cannot masquerade as a result" fail "${GOOD[@]}" "FAKE_SEED=Process crashed"
+
+# ---------------- IR-006: host filesystem safety (output directories) ----------------
+ok()  { PASS=$((PASS+1)); echo "ok   $1"; }
+bad() { FAIL=$((FAIL+1)); echo "FAIL $1"; }
+sentinel_ok() { [ "$(cat "$1/precious.txt" 2>/dev/null)" = "keep me" ] && [ "$(cat "$1/sub/deep.txt" 2>/dev/null)" = "deep" ]; }
+mksentinel() { rm -rf "$1"; mkdir -p "$1/sub"; echo "keep me" >"$1/precious.txt"; echo deep >"$1/sub/deep.txt"; }
+mutated() { grep -qE "(^| )(uninstall|install)( |$)|GRADLE" "$LOG"; }
+
+# Fake repository root for the round-trip harness: a copy of tools/, a fake gradlew, a fake web/, fake npx/node.
+mkdir -p "$W/rtroot/web" "$W/fakebin"
+cp -r "$ROOT/tools" "$W/rtroot/tools"
+cp "$W/base/gradlew" "$W/rtroot/gradlew"
+mkdir -p "$W/rtroot/app/build/outputs/apk/debug" "$W/rtroot/app/build/outputs/apk/androidTest/debug"
+echo x >"$W/rtroot/app/build/outputs/apk/debug/app-debug.apk"; echo x >"$W/rtroot/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+printf '#!/usr/bin/env bash\necho "FAKE npx $*" >>"$FAKE_LOG"\nfor f in web-modified.json web-modified.enc.json web-seed.json web-seed.enc.json; do [ -z "${ROUNDTRIP_DIR:-}" ] || echo "{}" >"$ROUNDTRIP_DIR/$f"; done\n' >"$W/fakebin/npx"; cp "$W/fakebin/npx" "$W/fakebin/node"; chmod +x "$W/fakebin/npx" "$W/fakebin/node"
+runner() { # which, parent, env...  -> runs a harness, rc in $RC
+  local which="$1" parent="$2"; shift 2; : >"$LOG"
+  if [ "$which" = upgrade ]; then
+    ( env "$@" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$ROOT/tools/upgrade/run.sh" "$W/base" "$W/base" "$parent" >"$W/stdout" 2>&1 ); RC=$?
+  else
+    ( cd "$W/rtroot" && env "$@" PATH="$W/fakebin:$PATH" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$W/rtroot/tools/roundtrip/run.sh" "$parent" >"$W/stdout" 2>&1 ); RC=$?
+  fi
+}
+GOODENV=(DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 "FAKE_DEVICES=emulator-5554\tdevice\n")
+for which in upgrade roundtrip; do
+  mksentinel "$W/precious"
+  runner $which "$W/precious" DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 "FAKE_DEVICES=emulator-5554\tdevice\n"
+  if [ $RC -eq 2 ] && sentinel_ok "$W/precious" && ! mutated; then ok "$which: no opt-in refuses, existing output sentinel preserved, no adb/build mutation"; else bad "$which: no opt-in (rc=$RC)"; fi
+
+  mksentinel "$W/precious"
+  runner $which "$W/precious" "${GOODENV[@]}" FAKE_AVD=aus_qa_api37
+  if [ $RC -eq 2 ] && sentinel_ok "$W/precious" && ! mutated; then ok "$which: refused target preserves existing output"; else bad "$which: refused target (rc=$RC)"; fi
+
+  mksentinel "$W/precious"
+  runner $which "$W/precious" "${GOODENV[@]}"
+  n=$(find "$W/precious" -mindepth 1 -maxdepth 1 -type d -name 'df-*' | wc -l)
+  if [ $RC -ne 0 ]; then sed "s/^/     | /" "$W/stdout" | tail -4; fi; if [ $RC -eq 0 ] && sentinel_ok "$W/precious" && [ "$n" = 1 ]; then ok "$which: approved target keeps existing files and writes one new run directory"; else bad "$which: approved target (rc=$RC, run dirs=$n)"; fi
+
+  # a source tree, or the repository, handed over as the output location is refused and untouched
+  for tree in "$W/base" "$W/rtroot"; do
+    before=$(find "$tree" -type f | sort | xargs sha256sum | sha256sum)
+    runner $which "$tree" "${GOODENV[@]}"
+    after=$(find "$tree" -type f | sort | xargs sha256sum | sha256sum)
+    if [ $RC -ne 0 ] && [ "$before" = "$after" ]; then ok "$which: source tree as output refused, nothing erased or added ($(basename "$tree"))"; else bad "$which: source tree as output (rc=$RC)"; fi
+  done
+
+  mksentinel "$W/real"; ln -sfn "$W/real" "$W/linkparent"
+  runner $which "$W/linkparent" "${GOODENV[@]}"
+  if [ $RC -ne 0 ] && sentinel_ok "$W/real"; then ok "$which: symlinked output parent refused"; else bad "$which: symlink parent (rc=$RC)"; fi
+  runner $which "$W/does-not-exist" "${GOODENV[@]}"
+  if [ $RC -ne 0 ] && [ ! -e "$W/does-not-exist" ]; then ok "$which: missing output parent refused and not created"; else bad "$which: missing parent (rc=$RC)"; fi
+  printf 'x' >"$W/afile"; runner $which "$W/afile" "${GOODENV[@]}"
+  if [ $RC -ne 0 ] && [ "$(cat "$W/afile")" = x ]; then ok "$which: a file as output parent refused"; else bad "$which: file parent (rc=$RC)"; fi
+
+  # two runs never share or overwrite a directory
+  mksentinel "$W/two"; runner $which "$W/two" "${GOODENV[@]}"; runner $which "$W/two" "${GOODENV[@]}"
+  n=$(find "$W/two" -mindepth 1 -maxdepth 1 -type d -name 'df-*' | wc -l)
+  if [ "$n" = 2 ] && sentinel_ok "$W/two"; then ok "$which: repeated runs get separate directories, previous results kept"; else bad "$which: repeated runs ($n dirs)"; fi
+done
+# stale logs: a pre-existing seed.log anywhere under the parent cannot satisfy the upgrade harness
+mksentinel "$W/stale"; echo "OK (1 test)" >"$W/stale/seed.log"; echo "OK (1 test)" >"$W/stale/verify.log"
+runner upgrade "$W/stale" "${GOODENV[@]}" "FAKE_SEED=Process crashed"
+if [ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout"; then ok "upgrade: stale seed/verify logs cannot produce a false pass"; else bad "upgrade: stale logs (rc=$RC)"; fi
 echo "passed=$PASS failed=$FAIL"
 [ $FAIL -eq 0 ]

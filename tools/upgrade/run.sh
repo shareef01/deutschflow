@@ -4,16 +4,19 @@
 # seeds a synthetic database. It refuses to run unless the guard in tools/lib/adb-guard.sh
 # verifies a disposable emulator. Required environment:
 #   DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1
-# Usage: tools/upgrade/run.sh <baseline-snapshot-dir> <candidate-dir> [scratch-dir]
+# Usage: tools/upgrade/run.sh <baseline-snapshot-dir> <candidate-dir> [output-parent]
+# [output-parent] is an EXISTING scratch directory (default: the system temp dir). The harness creates a
+# new unique subdirectory df-upgrade.XXXXXX inside it for its logs and never deletes or overwrites
+# anything; a source tree is refused as the parent. The run directory is printed ("RESULTS: ...").
 # Both directories must contain UpgradeDataTest.kt under app/src/androidTest.
 set -euo pipefail
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/adb-guard.sh"
 BASE="${1:?baseline dir}"; CAND="${2:?candidate dir}"
-OUT="${3:-$(mktemp -d)}"; rm -rf "$OUT"; mkdir -p "$OUT"   # fresh: no stale results
 PKG=com.aus.deutschflow.debug; RUNNER=$PKG.test/androidx.test.runner.AndroidJUnitRunner
 T=com.aus.deutschflow.upgrade.UpgradeDataTest
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 df_guard_target "$PKG" "$PKG.test"
+df_make_run_dir "${3:-}" df-upgrade   # after authorisation; always a new directory, so no stale results
 df_adb uninstall "$PKG.test" >/dev/null 2>&1 || true
 df_adb uninstall "$PKG" >/dev/null 2>&1 || true
 # Build only; install with explicitly targeted adb (Gradle install tasks would pick every device).

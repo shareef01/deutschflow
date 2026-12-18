@@ -4,16 +4,19 @@
 # passphrase. DESTRUCTIVE on the target (reinstalls the debug app and writes its database),
 # so it needs the guard in tools/lib/adb-guard.sh:
 #   DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1
-# Usage: tools/roundtrip/run.sh [output-dir]   (the directory is emptied first)
+# Usage: tools/roundtrip/run.sh [output-parent]
+# [output-parent] is an EXISTING scratch directory (default: the system temp dir). A new unique
+# subdirectory df-roundtrip.XXXXXX is created inside it and printed ("RESULTS: ..."); nothing is
+# ever deleted or overwritten, and a source tree is refused as the parent.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/lib/adb-guard.sh"
-OUT="${1:-$(mktemp -d)}"; rm -rf "$OUT"; mkdir -p "$OUT"
 PKG=com.aus.deutschflow.debug
 T=com.aus.deutschflow.roundtrip.RoundTripAndroidTest
 INSTR=$PKG.test/androidx.test.runner.AndroidJUnitRunner
 cd "$ROOT"
 df_guard_target "$PKG" "$PKG.test"
+df_make_run_dir "${1:-}" df-roundtrip
 ./gradlew --offline assembleDebug assembleDebugAndroidTest --console=plain -q
 df_adb install -r app/build/outputs/apk/debug/app-debug.apk
 df_adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
