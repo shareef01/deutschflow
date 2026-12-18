@@ -214,6 +214,42 @@ describe("eraseDeviceData", () => {
   });
 });
 
+describe("credential save racing device erase (Round 2, DF-004)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("never leaves a stored ciphertext or an unsettled promise when erase runs mid-save", async () => {
+    resetVaultMemoryCacheForTesting();
+    const name = `deutschflow-erase-race-${Date.now()}-${counter++}`;
+    const db = new DeutschFlowDB(name);
+    await db.open();
+
+    const save = saveApiKey(db, "gsk_race_secret").then(
+      (v) => ({ status: "ok" as const, v }),
+      (e) => ({ status: "rejected" as const, e }),
+    );
+    const erase = eraseDeviceData(db, { storage: new MemoryStorage(), cacheStorage: cacheStorageWith([]) });
+
+    const settled = await Promise.race([
+      Promise.all([save, erase]),
+      new Promise<"hung">((r) => setTimeout(() => r("hung"), 3000)),
+    ]);
+    expect(settled).not.toBe("hung");
+    const [saveResult, eraseResult] = settled as [Awaited<typeof save>, Awaited<typeof erase>];
+    expect(eraseResult.complete).toBe(true);
+
+    // Whatever the save reported, the library (and its ciphertext row) must be gone.
+    expect(await databaseNames()).not.toContain(name);
+    // A save that raced the erase must not claim success the user can rely on after erase.
+    if (saveResult.status === "ok") {
+      const reopened = new DeutschFlowDB(name);
+      await reopened.open();
+      expect(await getApiKey(reopened)).toBeNull();
+      reopened.close();
+      await new Promise<void>((r) => { const q = indexedDB.deleteDatabase(name); q.onsuccess = () => r(); q.onerror = () => r(); });
+    }
+  });
+});
+
 describe("performLogout with eraseLocalData", () => {
   const ok = async () => new Response("{}", { status: 200 });
   const base = {

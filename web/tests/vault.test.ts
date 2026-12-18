@@ -89,6 +89,49 @@ describe("vault — KeystoreCipher port", () => {
     expect(await encryptApiKey("")).toBeNull();
   });
 
+  describe("Round 2: failure paths settle and recover", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("rejects when the vault cannot be opened, then succeeds on retry", async () => {
+      const realOpen = indexedDB.open.bind(indexedDB);
+      let calls = 0;
+      vi.spyOn(indexedDB, "open").mockImplementation(((n: string, v?: number) => {
+        calls++;
+        if (calls === 1) {
+          const req = {} as IDBOpenDBRequest;
+          queueMicrotask(() => {
+            Object.defineProperty(req, "error", { value: new DOMException("denied", "SecurityError") });
+            req.onerror?.(new Event("error"));
+          });
+          return req;
+        }
+        return realOpen(n, v);
+      }) as typeof indexedDB.open);
+
+      await expect(getOrCreateKey()).rejects.toBeTruthy();
+      // The failed attempt must not be memoized forever.
+      const key = await getOrCreateKey();
+      expect(key.type).toBe("secret");
+    });
+
+    it("encryptApiKey reports null (not a success) when key creation fails", async () => {
+      vi.spyOn(indexedDB, "open").mockImplementation((() => {
+        const req = {} as IDBOpenDBRequest;
+        queueMicrotask(() => {
+          Object.defineProperty(req, "error", { value: new DOMException("denied", "SecurityError") });
+          req.onerror?.(new Event("error"));
+        });
+        return req;
+      }) as typeof indexedDB.open);
+      expect(await encryptApiKey("gsk_x")).toBeNull();
+    });
+
+    it("concurrent first calls in one tab share one key", async () => {
+      const [a, b] = await Promise.all([getOrCreateKey(), getOrCreateKey()]);
+      expect(a).toBe(b);
+    });
+  });
+
   describe("DF-004: concurrent-recovery branch always settles", () => {
     afterEach(() => vi.restoreAllMocks());
 
