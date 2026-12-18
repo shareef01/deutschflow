@@ -28,6 +28,9 @@ cat >"$W/adb" <<'FAKE'
 echo "$*" >>"$FAKE_LOG"
 kind=""; [ -f "$FAKE_STATE/swap" ] && kind="$(cat "$FAKE_STATE/swap")"
 if [ "$1" = "devices" ]; then
+  nd=$(( $(cat "$FAKE_STATE/devcalls" 2>/dev/null || echo 0) + 1 )); echo $nd >"$FAKE_STATE/devcalls"
+  # FAKE_SWAP_AFTER_DEVICES=N: this call still answers normally; every LATER one sees the changed device
+  if [ -n "${FAKE_SWAP_AFTER_DEVICES:-}" ] && [ "$FAKE_SWAP_AFTER_DEVICES" -lt "$nd" ]; then echo "${FAKE_SWAP_KIND:-gone}" >"$FAKE_STATE/swap"; kind="${FAKE_SWAP_KIND:-gone}"; fi
   case "$kind" in
     gone) printf 'List of devices attached\n';;
     offline) printf 'List of devices attached\n%b' "${FAKE_DEVICES//device/offline}";;
@@ -48,7 +51,8 @@ case "$1" in
         fi;;
     esac;;
   emu) if [ "$kind" = avd ]; then echo "aus_qa_api37"; else echo "${FAKE_AVD:-audit_api37}"; fi; echo OK;;
-  install|uninstall) echo Success;;
+  install) echo Success;;
+  uninstall) if [ -n "${FAKE_UNINSTALL_FAIL:-}" ]; then echo "Failure [DELETE_FAILED_INTERNAL_ERROR]"; exit 1; fi; echo Success;;
   exec-out) echo '{}';;
 esac
 exit 0
@@ -242,6 +246,38 @@ for kind in avd gone offline qemu; do
   i="$(grep -n 'instrument' "$LOG" | head -1 | cut -d: -f1)"
   [ "$(after_swap_mutations "$i")" = 0 ] && ok "roundtrip: no app-data read/write after the swap ($kind, mid-run)" || bad "roundtrip: mutation after mid-run swap ($kind)"
 done
+
+# ----------------------------------------------------------------------------- E2. a refused re-check is never swallowed by the tolerant uninstall (|| true)
+# Upgrade: devices call 1 = authorisation, call 2 = check before uninstalling the test package,
+# call 3 = check before uninstalling the app, call 4 = check before the baseline install.
+for n in 1 2; do
+  mksentinel "$W/parentU"; h upgrade "$W/parentU" "$W" "${GOOD[@]}" FAKE_SWAP_AFTER_DEVICES=$n FAKE_SWAP_KIND=gone
+  want=$((n-1)); got="$(grep -c '^-s emulator-5554 uninstall ' "$LOG")"
+  if [ $RC -eq 2 ] && grep -q "REFUSED" "$W/stdout" && [ "$got" = "$want" ] && ! grep -qE '^GRADLE|^-s [^ ]+ install ' "$LOG"; then ok "upgrade: target lost before uninstall #$((n)) -> exit 2 (not swallowed by '|| true'), $want uninstall(s) done, no build or install"; else bad "upgrade: tolerant uninstall swallowed a refusal (n=$n rc=$RC uninstalls=$got)"; fi
+done
+# n=3: both uninstalls done, the baseline build ran, the refusal comes before the first install
+mksentinel "$W/parentU"; h upgrade "$W/parentU" "$W" "${GOOD[@]}" FAKE_SWAP_AFTER_DEVICES=3 FAKE_SWAP_KIND=gone
+[ $RC -eq 2 ] && [ "$(grep -c '^-s emulator-5554 uninstall ' "$LOG")" = 2 ] && ! grep -qE '^-s [^ ]+ install ' "$LOG" && ok "upgrade: target lost after the uninstalls -> refused before the baseline install" || bad "upgrade: install after target loss (rc=$RC)"
+# an ORDINARY uninstall failure is still tolerated
+mksentinel "$W/parentU"; h upgrade "$W/parentU" "$W" "${GOOD[@]}" FAKE_UNINSTALL_FAIL=1
+[ $RC -eq 0 ] && grep -q "UPGRADE OK" "$W/stdout" && ok "upgrade: an ordinary uninstall failure (app not installed) is tolerated" || bad "upgrade: ordinary uninstall failure not tolerated (rc=$RC)"
+# Instrumentation phases: loss of the target right before the seed run
+h upgrade "$W/parentU" "$W" "${GOOD[@]}" FAKE_SWAP_AFTER_DEVICES=5 FAKE_SWAP_KIND=avd
+[ $RC -eq 2 ] && ! grep -q 'instrument' "$LOG" && ok "upgrade: target changes right before the seed instrumentation -> refused, instrumentation not started" || bad "upgrade: seed instrumentation after target loss (rc=$RC)"
+
+# ----------------------------------------------------------------------------- E3. input preflight happens before the first destructive step (validates inputs; does not promise a successful build)
+pre() { # name base cand
+  mksentinel "$W/parentU"; : >"$LOG"; rm -f "$STATE"/*
+  ( cd "$W" && env -i PATH="$W/fakebin:/usr/bin:/bin" HOME="$W" ADB="$W/adb" FAKE_LOG="$LOG" FAKE_STATE="$STATE" "${GOOD[@]}" "$ROOT/tools/upgrade/run.sh" "$2" "$3" "$W/parentU" >"$W/stdout" 2>&1 ); RC=$?
+  if [ $RC -eq 2 ] && ! grep -qE 'uninstall|install |instrument|^GRADLE' "$LOG"; then ok "upgrade preflight: $1 -> exit 2 before any uninstall/install/build"; else bad "upgrade preflight: $1 (rc=$RC)"; fi
+}
+mkdir -p "$W/nowrapper" "$W/noexec"; : >"$W/noexec/gradlew"; chmod 644 "$W/noexec/gradlew"
+pre "baseline directory missing" "$W/nope" "$W/cand"
+pre "candidate directory missing" "$W/base" "$W/nope"
+pre "baseline without gradlew" "$W/nowrapper" "$W/cand"
+pre "candidate without gradlew" "$W/base" "$W/nowrapper"
+pre "baseline gradlew not executable" "$W/noexec" "$W/cand"
+pre "candidate gradlew not executable" "$W/base" "$W/noexec"
 
 # ----------------------------------------------------------------------------- F. relative paths, spaces, aliases, default temp dir
 mkdir -p "$W/cwd/rel dir/out dir"
