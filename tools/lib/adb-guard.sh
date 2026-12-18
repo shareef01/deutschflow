@@ -17,8 +17,9 @@ df_die() { echo "REFUSED: $*" >&2; exit 2; }
 # Every adb call goes to the one verified target; never the default device.
 df_adb() { "$ADB" -s "$DF_ADB_SERIAL" "$@"; }
 
-df_guard_target() {
-  local pkg_list="$*"
+# Silent, fail-closed re-check of everything the guard requires. Safe to call repeatedly.
+# Exits 2 (REFUSED) when the authorised target no longer satisfies the guard.
+df_check_target() {
   [ "${DF_ALLOW_DESTRUCTIVE:-}" = "1" ] || df_die "set DF_ALLOW_DESTRUCTIVE=1 to confirm this script may uninstall/replace app data on the target"
   [ -n "${DF_ADB_SERIAL:-}" ] || df_die "set DF_ADB_SERIAL to the disposable emulator's serial (see: adb devices)"
   [ -n "${DF_DISPOSABLE_AVD:-}" ] || df_die "set DF_DISPOSABLE_AVD to the disposable AVD name"
@@ -34,9 +35,36 @@ df_guard_target() {
   avd="$(df_adb emu avd name 2>/dev/null | tr -d '\r' | head -1)"
   [ -n "$avd" ] || df_die "could not read the AVD name from the emulator console"
   [ "$avd" = "$DF_DISPOSABLE_AVD" ] || df_die "target AVD is '$avd', expected '$DF_DISPOSABLE_AVD'"
-  echo "TARGET OK: serial=$DF_ADB_SERIAL avd=$avd" >&2
+}
+
+df_guard_target() {
+  local pkg_list="$*"
+  df_check_target
+  echo "TARGET OK: serial=$DF_ADB_SERIAL avd=$DF_DISPOSABLE_AVD" >&2
   echo "WILL MODIFY packages on that target only: $pkg_list" >&2
 }
+
+# Every install, uninstall, instrumentation run, app launch and app-data read/write goes through
+# this (or an explicit df_check_target on the line before it when the call redirects its output, so that a refusal message is not swallowed): the guard is re-run immediately before the adb call, so a target that disconnected,
+# restarted as a different AVD, or stopped being an emulator after authorisation (for example
+# during a long Gradle build) stops the harness BEFORE the next change. This is practical
+# accident prevention: the serial and AVD name are a label, not a cryptographic identity, and a
+# change between the re-check and the adb call (milliseconds) is not excluded.
+df_mutate() {
+  df_check_target
+  df_adb "$@"
+}
+
+# Makes a path absolute against the CURRENT directory without touching the filesystem. Call it
+# before any `cd`, so a relative argument always means "relative to where the user ran the script".
+df_abs_arg() {
+  case "$1" in
+    "") ;;
+    /*) printf '%s' "$1";;
+    *) printf '%s/%s' "$PWD" "$1";;
+  esac
+}
+DF_TMP_DEFAULT="$(df_abs_arg "${TMPDIR:-/tmp}")"   # resolved when this file is sourced, before any cd
 
 # Instrumentation result assertion: exactly N tests, all passed. "OK (0 tests)" or a
 # skipped/ignored run is a failure here, never a pass.
@@ -45,23 +73,40 @@ df_assert_ok() {
   grep -q "^OK ($n $word)$" "$out" || df_die "instrumentation did not report exactly OK ($n $word); see $out"
 }
 
-# Creates a NEW, uniquely named run directory inside an existing output parent and sets OUT.
-# Nothing is ever deleted or overwritten: a harness result can only ever go into a directory this
-# call just created (mktemp -d), so a caller-supplied path cannot lose files. Call it AFTER
-# df_guard_target (no host mutation before the target is authorised).
-# Parent rules (refused with exit 2 otherwise): must already exist, be a real directory (not a
-# symlink), be writable, and not look like a source tree (a repository, Gradle project or Node
-# project), so a repository or baseline/candidate directory handed over by mistake is untouched.
-# With no parent given, the system temporary directory is used.
+# Creates a NEW, uniquely named run directory inside an existing output parent and sets OUT
+# (an absolute, physical path, also printed as "RESULTS: <path>"). Call it AFTER df_guard_target.
+#
+# Argument: an ABSOLUTE path (use df_abs_arg first) or empty for the default (the system temporary
+# directory, $TMPDIR or /tmp as resolved when this file was sourced).
+# The parent is NEVER created, emptied, deleted or reused as a results directory; only mktemp -d
+# (which refuses to reuse an existing name) creates the new subdirectory inside it. Refused (exit 2):
+#   - missing path or dangling symlink; not a directory; not writable (note: root can write anywhere);
+#   - an explicitly supplied path whose final component, after removing trailing slashes, is a
+#     symlink (so `link` and `link/` are treated alike). Symlinks in ANCESTOR components are
+#     accepted and resolved (legitimate system aliases such as /tmp -> /private/tmp, or a symlinked
+#     home directory); the run directory is created under the resolved physical path. The default
+#     system temp dir is exempt from the final-component rule for the same reason;
+#   - a path that looks like a source tree (.git, gradlew, settings.gradle.kts or package.json
+#     directly inside it). This is a heuristic against passing a repository or baseline/candidate
+#     directory by mistake, not a guarantee: other directories are accepted, and they are only ever
+#     added to (a new subdirectory), never emptied.
+# Threat model: accidental misuse. A hostile process that swaps the parent for a symlink between
+# the checks and mktemp can redirect the new empty directory; that is not defended against.
 df_make_run_dir() {
-  local parent="${1:-${TMPDIR:-/tmp}}" prefix="$2"
-  [ -e "$parent" ] || df_die "output parent '$parent' does not exist (it is not created for you)"
-  [ ! -L "$parent" ] || df_die "output parent '$parent' is a symlink"
-  [ -d "$parent" ] || df_die "output parent '$parent' is not a directory"
-  [ -w "$parent" ] || df_die "output parent '$parent' is not writable"
-  if [ -e "$parent/.git" ] || [ -e "$parent/gradlew" ] || [ -e "$parent/settings.gradle.kts" ] || [ -e "$parent/package.json" ]; then
-    df_die "output parent '$parent' looks like a source tree; pass an empty or scratch directory"
+  local arg="$1" prefix="$2" parent trimmed physical explicit=1
+  if [ -z "$arg" ]; then explicit=0; parent="$DF_TMP_DEFAULT"; else parent="$arg"; fi
+  [ -e "$parent" ] || df_die "output parent '$parent' does not exist or is a dangling symlink (it is not created for you)"
+  if [ "$explicit" = 1 ]; then
+    trimmed="$parent"
+    while [ "$trimmed" != "/" ] && [ "${trimmed%/}" != "$trimmed" ]; do trimmed="${trimmed%/}"; done
+    [ ! -L "$trimmed" ] || df_die "output parent '$parent' is a symlink"
   fi
-  OUT="$(mktemp -d "$parent/$prefix.XXXXXX")" || df_die "could not create a run directory in '$parent'"
+  [ -d "$parent" ] || df_die "output parent '$parent' is not a directory"
+  physical="$(cd -P -- "$parent" 2>/dev/null && pwd -P)" || df_die "cannot resolve output parent '$parent'"
+  [ -w "$physical" ] || df_die "output parent '$physical' is not writable"
+  if [ -e "$physical/.git" ] || [ -e "$physical/gradlew" ] || [ -e "$physical/settings.gradle.kts" ] || [ -e "$physical/package.json" ]; then
+    df_die "output parent '$physical' looks like a source tree; pass an empty or scratch directory"
+  fi
+  OUT="$(mktemp -d "$physical/$prefix.XXXXXX")" || df_die "could not create a run directory in '$physical'"
   echo "RESULTS: $OUT" >&2
 }

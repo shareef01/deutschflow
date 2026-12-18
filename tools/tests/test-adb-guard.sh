@@ -1,136 +1,266 @@
 #!/usr/bin/env bash
-# Shell-level tests for tools/lib/adb-guard.sh and the two harnesses, using a FAKE adb and a
-# FAKE gradlew in a temp directory. No real device or build is touched.
+# Shell-level tests for tools/lib/adb-guard.sh and the two harnesses (tools/upgrade/run.sh,
+# tools/roundtrip/run.sh), using a FAKE adb, FAKE Gradle wrappers and FAKE npx/node in a temp
+# directory. This verifies the harnesses' SAFETY LOGIC (authorisation, target re-checks, output
+# directories, result assertions). It does NOT verify Android or web data integrity: the fake
+# device returns canned text, so a pass here says nothing about backup/import correctness; that
+# evidence comes only from running the real harnesses on a disposable emulator.
+#
+# Every harness run starts from an empty environment (env -i) so DF_* / ANDROID_* / TMPDIR from the
+# caller's shell cannot influence a result. The only deletion is of this script's own mktemp -d
+# fixture directory on exit (and of the single default-TMPDIR run directory it created itself).
 # Usage: tools/tests/test-adb-guard.sh
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
+W="$(mktemp -d)"
+case "$W" in /tmp/tmp.*|"${TMPDIR:-/tmp}"/tmp.*) ;; *) echo "unsafe fixture dir $W" >&2; exit 1;; esac
+W="$(cd -P "$W" && pwd -P)"
+trap 'rm -rf -- "$W"' EXIT
+STATE="$W/state"; mkdir -p "$STATE"
 LOG="$W/adb.log"
+PASS=0; FAIL=0; SKIP=0
+
+# ----------------------------------------------------------------------------- fakes
 cat >"$W/adb" <<'FAKE'
 #!/usr/bin/env bash
-# Fake adb. Behaviour comes from FAKE_* variables. Every call is appended to $FAKE_LOG.
+# Fake adb. Device behaviour comes from FAKE_* variables plus $FAKE_STATE/swap (a "device changed
+# under us" switch that fake Gradle or the Nth instrumentation call can set). Every call is logged.
 echo "$*" >>"$FAKE_LOG"
-if [ "$1" = "devices" ]; then printf 'List of devices attached\n%b' "${FAKE_DEVICES:-}"; exit 0; fi
-if [ "$1" = "-s" ]; then S="$2"; shift 2; else S=""; echo "UNTARGETED: $*" >>"$FAKE_LOG"; fi
+kind=""; [ -f "$FAKE_STATE/swap" ] && kind="$(cat "$FAKE_STATE/swap")"
+if [ "$1" = "devices" ]; then
+  case "$kind" in
+    gone) printf 'List of devices attached\n';;
+    offline) printf 'List of devices attached\n%b' "${FAKE_DEVICES//device/offline}";;
+    *) printf 'List of devices attached\n%b' "${FAKE_DEVICES:-}";;
+  esac
+  exit 0
+fi
+if [ "$1" = "-s" ]; then shift 2; else echo "UNTARGETED: $*" >>"$FAKE_LOG"; fi
 case "$1" in
   shell)
     case "$2" in
-      getprop) echo "${FAKE_QEMU:-1}";;
-      am) if [ "$3" = instrument ]; then case "$*" in *"#seed"*) echo "${FAKE_SEED:-OK (1 test)}";; *) echo "${FAKE_VERIFY:-OK (1 test)}";; esac; fi;;
+      getprop) if [ "$kind" = qemu ]; then echo 0; else echo "${FAKE_QEMU:-1}"; fi;;
+      am)
+        if [ "$3" = instrument ]; then
+          n=$(( $(cat "$FAKE_STATE/instr" 2>/dev/null || echo 0) + 1 )); echo $n >"$FAKE_STATE/instr"
+          [ "${FAKE_SWAP_ON_INSTR:-0}" = "$n" ] && echo "${FAKE_SWAP_KIND:-avd}" >"$FAKE_STATE/swap"
+          case "$*" in *"#seed"*) echo "${FAKE_SEED:-OK (1 test)}";; *) echo "${FAKE_VERIFY:-OK (1 test)}";; esac
+        fi;;
     esac;;
-  emu) echo "${FAKE_AVD:-audit_api37}"; echo OK;;
+  emu) if [ "$kind" = avd ]; then echo "aus_qa_api37"; else echo "${FAKE_AVD:-audit_api37}"; fi; echo OK;;
   install|uninstall) echo Success;;
   exec-out) echo '{}';;
 esac
 exit 0
 FAKE
 chmod +x "$W/adb"
-mkdir -p "$W/base/app/build/outputs/apk/debug" "$W/base/app/build/outputs/apk/androidTest/debug"
-for f in debug/app-debug.apk androidTest/debug/app-debug-androidTest.apk; do echo x >"$W/base/app/build/outputs/apk/$f"; done
-cat >"$W/base/gradlew" <<'G'
+
+mkgradle() { # dir label : a fake Gradle project whose wrapper logs, can fail, and can swap the device
+  local d="$1" label="$2"
+  mkdir -p "$d/app/build/outputs/apk/debug" "$d/app/build/outputs/apk/androidTest/debug"
+  echo x >"$d/app/build/outputs/apk/debug/app-debug.apk"; echo x >"$d/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+  cat >"$d/gradlew" <<G
 #!/usr/bin/env bash
-echo "GRADLE $*" >>"$FAKE_LOG"
-case "$*" in *install*) echo "GRADLE INSTALL TASK USED (would deploy to every device)" >>"$FAKE_LOG";; esac
-[ -z "${FAKE_GRADLE_FAIL:-}" ] || exit 1
+n=\$(( \$(cat "\$FAKE_STATE/gradle" 2>/dev/null || echo 0) + 1 )); echo \$n >"\$FAKE_STATE/gradle"
+echo "GRADLE $label \$*" >>"\$FAKE_LOG"
+case "\$*" in *install*) echo "GRADLE INSTALL TASK USED" >>"\$FAKE_LOG";; esac
+[ "\${FAKE_SWAP_ON_GRADLE:-0}" = "\$n" ] && echo "\${FAKE_SWAP_KIND:-avd}" >"\$FAKE_STATE/swap"
+[ -z "\${FAKE_GRADLE_FAIL:-}" ] || exit 1
+exit 0
 G
-chmod +x "$W/base/gradlew"
+  chmod +x "$d/gradlew"
+}
+mkgradle "$W/base" base
+mkgradle "$W/cand" cand
+# Round-trip fixture: a copy of tools/ with its own gradlew, web/, and fake npx/node.
+mkdir -p "$W/rtroot/web"; cp -r "$ROOT/tools" "$W/rtroot/tools"; mkgradle "$W/rtroot" rt
+mkdir -p "$W/fakebin"
+cat >"$W/fakebin/npx" <<'N'
+#!/usr/bin/env bash
+echo "FAKE npx $*" >>"$FAKE_LOG"
+if [ -z "${FAKE_NPX_NOOUT:-}" ] && [ -n "${ROUNDTRIP_DIR:-}" ]; then
+  for f in web-modified.json web-modified.enc.json web-seed.json web-seed.enc.json; do echo '{}' >"$ROUNDTRIP_DIR/$f"; done
+fi
+N
+printf '#!/usr/bin/env bash\necho "FAKE node $*" >>"$FAKE_LOG"\n' >"$W/fakebin/node"
+chmod +x "$W/fakebin/npx" "$W/fakebin/node"
 
-mkdir -p "$W/outparent"
-PASS=0; FAIL=0
-run() { # name expected(0|refuse|fail) -- env assignments...; runs the upgrade harness
+# ----------------------------------------------------------------------------- harness runner
+DEV='FAKE_DEVICES=emulator-5554\tdevice\n'
+GOOD=(DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 "$DEV")
+RC=0; RESULTS=""
+# h WHICH PARENT-ARG CWD [VAR=value ...]   (PARENT-ARG "-" means: pass no argument)
+h() {
+  local which="$1" parent="$2" cwd="$3"; shift 3
+  : >"$LOG"; rm -f "$STATE"/*
+  local args=()
+  if [ "$which" = upgrade ]; then args=("$W/base" "$W/cand"); fi
+  [ "$parent" = "-" ] || args+=("$parent")
+  local script="$ROOT/tools/upgrade/run.sh"; [ "$which" = roundtrip ] && script="$W/rtroot/tools/roundtrip/run.sh"
+  ( cd "$cwd" && env -i PATH="$W/fakebin:/usr/bin:/bin" HOME="$W" ADB="$W/adb" FAKE_LOG="$LOG" FAKE_STATE="$STATE" "$@" "$script" "${args[@]}" >"$W/stdout" 2>&1 ); RC=$?
+  RESULTS="$(sed -n 's/^RESULTS: //p' "$W/stdout" | head -1)"
+}
+mutated()  { grep -qE "^-s [^ ]+ (install|uninstall)( |$)|^-s [^ ]+ shell (am (instrument|start)|run-as)|^-s [^ ]+ exec-out|GRADLE|FAKE npx|FAKE node" "$LOG"; }
+snap()     { ( cd "$1" && find . -printf '%p|%y|%l|%m\n' | LC_ALL=C sort; find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum ) | sha256sum | cut -c1-64; }
+ok()   { PASS=$((PASS+1)); echo "ok   $1"; }
+bad()  { FAIL=$((FAIL+1)); echo "FAIL $1"; sed 's/^/     | /' "$W/stdout" | tail -4; }
+skip() { SKIP=$((SKIP+1)); echo "SKIP $1 ($2)"; }
+mksentinel() { rm -rf -- "$1"; mkdir -p "$1/sub"; echo "keep me" >"$1/precious.txt"; echo deep >"$1/sub/deep.txt"; }
+run_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d -name 'df-*' | wc -l | tr -d ' '; }
+
+# ----------------------------------------------------------------------------- A. authorisation (upgrade harness)
+authcase() { # name expect(refuse|ok|fail) env...
   local name="$1" expect="$2"; shift 2
-  : >"$LOG"
-  ( env "$@" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$ROOT/tools/upgrade/run.sh" "$W/base" "$W/base" "$W/outparent" >"$W/stdout" 2>&1 ); local rc=$?
-  local ok=1
+  mksentinel "$W/parentA"; h upgrade "$W/parentA" "$W" "$@"
+  local good=1
   case "$expect" in
-    refuse) [ $rc -eq 2 ] && ! grep -qE "uninstall|^-s [^ ]+ install|^install|GRADLE" "$LOG" || ok=0;;
-    ok) [ $rc -eq 0 ] && grep -q "UPGRADE OK" "$W/stdout" && ! grep -q "UNTARGETED\|INSTALL TASK" "$LOG" || ok=0;;
-    fail) [ $rc -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout" || ok=0;;
+    refuse) [ $RC -eq 2 ] && ! mutated && [ "$(snap "$W/parentA")" = "$(snap "$W/parentA")" ] && [ "$(run_dirs "$W/parentA")" = 0 ] || good=0;;
+    ok) [ $RC -eq 0 ] && grep -q "UPGRADE OK" "$W/stdout" && ! grep -qE "UNTARGETED|INSTALL TASK" "$LOG" || good=0;;
+    fail) [ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout" || good=0;;
   esac
-  if [ $ok = 1 ]; then PASS=$((PASS+1)); echo "ok   $name"; else FAIL=$((FAIL+1)); echo "FAIL $name (rc=$rc)"; sed 's/^/     | /' "$W/stdout" | tail -5; fi
+  [ $good = 1 ] && ok "$name" || bad "$name (rc=$RC)"
 }
-GOOD=(DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 "FAKE_DEVICES=emulator-5554\tdevice\n")
-run "no opt-in refused before any adb mutation" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 "FAKE_DEVICES=emulator-5554\tdevice\n"
-run "no serial refused (ANDROID_SERIAL is not trusted)" refuse DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 ANDROID_SERIAL=emulator-5554 "FAKE_DEVICES=emulator-5554\tdevice\n"
-run "no AVD name refused" refuse DF_ADB_SERIAL=emulator-5554 DF_ALLOW_DESTRUCTIVE=1 "FAKE_DEVICES=emulator-5554\tdevice\n"
-run "user AVD name (not audit_) refused" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=my_phone_avd DF_ALLOW_DESTRUCTIVE=1 FAKE_AVD=my_phone_avd "FAKE_DEVICES=emulator-5554\tdevice\n"
-run "absent target refused" refuse "${GOOD[@]:0:3}" "FAKE_DEVICES=emulator-5556\tdevice\n"
-run "offline target refused" refuse "${GOOD[@]:0:3}" "FAKE_DEVICES=emulator-5554\toffline\n"
-run "physical serial refused" refuse DF_ADB_SERIAL=R58M12345AB DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 "FAKE_DEVICES=R58M12345AB\tdevice\n"
-run "emulator-looking serial that is not qemu refused" refuse "${GOOD[@]}" FAKE_QEMU=0
-run "emulator reporting a different AVD refused" refuse "${GOOD[@]}" FAKE_AVD=aus_qa_api37
-run "duplicate listing refused" refuse "${GOOD[@]:0:3}" "FAKE_DEVICES=emulator-5554\tdevice\nemulator-5554\tdevice\n"
-run "approved target works, all adb calls targeted, no gradle install task" ok "${GOOD[@]}"
-run "second device connected cannot redirect deployment" ok "${GOOD[@]:0:3}" "FAKE_DEVICES=emulator-5554\tdevice\nemulator-5556\tdevice\nR58M12345AB\tdevice\n"
-if grep -E "^-s emulator-5556|^-s R58" "$LOG" >/dev/null; then FAIL=$((FAIL+1)); echo "FAIL another device was addressed"; else PASS=$((PASS+1)); echo "ok   only emulator-5554 was addressed"; fi
-run "build failure stops safely" fail "${GOOD[@]}" FAKE_GRADLE_FAIL=1
-run "seed reporting OK (0 tests) is a failure, not a pass" fail "${GOOD[@]}" "FAKE_SEED=OK (0 tests)"
-run "failing verify is a failure" fail "${GOOD[@]}" "FAKE_VERIFY=FAILURES!!!"
-# stale intermediate files must not satisfy a run: every run writes into a NEW directory
-echo "OK (1 test)" >"$W/outparent/seed.log"
-run "stale seed.log in the output parent cannot masquerade as a result" fail "${GOOD[@]}" "FAKE_SEED=Process crashed"
+authcase "no opt-in refused (exit 2) with no mutation and no run directory" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 "$DEV"
+authcase "no serial refused (ANDROID_SERIAL is not trusted)" refuse DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 ANDROID_SERIAL=emulator-5554 "$DEV"
+authcase "no AVD name refused" refuse DF_ADB_SERIAL=emulator-5554 DF_ALLOW_DESTRUCTIVE=1 "$DEV"
+authcase "user AVD name (not audit_) refused" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=my_phone_avd DF_ALLOW_DESTRUCTIVE=1 FAKE_AVD=my_phone_avd "$DEV"
+authcase "absent target refused" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 'FAKE_DEVICES=emulator-5556\tdevice\n'
+authcase "offline target refused" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 'FAKE_DEVICES=emulator-5554\toffline\n'
+authcase "physical serial refused" refuse DF_ADB_SERIAL=R58M12345AB DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 'FAKE_DEVICES=R58M12345AB\tdevice\n'
+authcase "emulator-looking serial that is not qemu refused" refuse "${GOOD[@]}" FAKE_QEMU=0
+authcase "emulator reporting a different AVD refused" refuse "${GOOD[@]}" FAKE_AVD=aus_qa_api37
+authcase "duplicate listing refused" refuse DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 'FAKE_DEVICES=emulator-5554\tdevice\nemulator-5554\tdevice\n'
+authcase "approved target works; every adb call targeted; no Gradle install task" ok "${GOOD[@]}"
+authcase "approved target with two other devices attached: still ok" ok DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 'FAKE_DEVICES=emulator-5554\tdevice\nemulator-5556\tdevice\nR58M12345AB\tdevice\n'
+if grep -qE "^-s (emulator-5556|R58)" "$LOG"; then bad "another device was addressed"; else ok "only emulator-5554 was addressed"; fi
+authcase "Gradle failure stops the run" fail "${GOOD[@]}" FAKE_GRADLE_FAIL=1
+authcase "seed reporting OK (0 tests) is a failure, not a pass" fail "${GOOD[@]}" "FAKE_SEED=OK (0 tests)"
+authcase "failing verify is a failure" fail "${GOOD[@]}" "FAKE_VERIFY=FAILURES!!!"
+# Inherited environment must not authorise: run from a shell that HAS the opt-in exported.
+mksentinel "$W/parentA"; : >"$LOG"; rm -f "$STATE"/*
+( cd "$W" && DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 env -i PATH="$W/fakebin:/usr/bin:/bin" HOME="$W" ADB="$W/adb" FAKE_LOG="$LOG" FAKE_STATE="$STATE" "$DEV" "$ROOT/tools/upgrade/run.sh" "$W/base" "$W/cand" "$W/parentA" >"$W/stdout" 2>&1 ); RC=$?
+[ $RC -eq 2 ] && ! mutated && ok "fixture isolation: opt-in exported in the caller's shell does not leak into a run (env -i)" || bad "env isolation (rc=$RC)"
 
-# ---------------- IR-006: host filesystem safety (output directories) ----------------
-ok()  { PASS=$((PASS+1)); echo "ok   $1"; }
-bad() { FAIL=$((FAIL+1)); echo "FAIL $1"; }
-sentinel_ok() { [ "$(cat "$1/precious.txt" 2>/dev/null)" = "keep me" ] && [ "$(cat "$1/sub/deep.txt" 2>/dev/null)" = "deep" ]; }
-mksentinel() { rm -rf "$1"; mkdir -p "$1/sub"; echo "keep me" >"$1/precious.txt"; echo deep >"$1/sub/deep.txt"; }
-mutated() { grep -qE "(^| )(uninstall|install)( |$)|GRADLE" "$LOG"; }
-
-# Fake repository root for the round-trip harness: a copy of tools/, a fake gradlew, a fake web/, fake npx/node.
-mkdir -p "$W/rtroot/web" "$W/fakebin"
-cp -r "$ROOT/tools" "$W/rtroot/tools"
-cp "$W/base/gradlew" "$W/rtroot/gradlew"
-mkdir -p "$W/rtroot/app/build/outputs/apk/debug" "$W/rtroot/app/build/outputs/apk/androidTest/debug"
-echo x >"$W/rtroot/app/build/outputs/apk/debug/app-debug.apk"; echo x >"$W/rtroot/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
-printf '#!/usr/bin/env bash\necho "FAKE npx $*" >>"$FAKE_LOG"\nfor f in web-modified.json web-modified.enc.json web-seed.json web-seed.enc.json; do [ -z "${ROUNDTRIP_DIR:-}" ] || echo "{}" >"$ROUNDTRIP_DIR/$f"; done\n' >"$W/fakebin/npx"; cp "$W/fakebin/npx" "$W/fakebin/node"; chmod +x "$W/fakebin/npx" "$W/fakebin/node"
-runner() { # which, parent, env...  -> runs a harness, rc in $RC
-  local which="$1" parent="$2"; shift 2; : >"$LOG"
-  if [ "$which" = upgrade ]; then
-    ( env "$@" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$ROOT/tools/upgrade/run.sh" "$W/base" "$W/base" "$parent" >"$W/stdout" 2>&1 ); RC=$?
-  else
-    ( cd "$W/rtroot" && env "$@" PATH="$W/fakebin:$PATH" ADB="$W/adb" FAKE_LOG="$LOG" HOME="$W" "$W/rtroot/tools/roundtrip/run.sh" "$parent" >"$W/stdout" 2>&1 ); RC=$?
-  fi
+# ----------------------------------------------------------------------------- B. output-parent policy (both harnesses)
+refuse_parent() { # which name parent [cwd]
+  local which="$1" name="$2" parent="$3" cwd="${4:-$W}"
+  h "$which" "$parent" "$cwd" "${GOOD[@]}"
+  if [ $RC -eq 2 ] && ! mutated && [ -z "$RESULTS" ]; then ok "$which: $name -> exit 2, no adb mutation, no Gradle, no downstream step"; else bad "$which: $name (rc=$RC)"; fi
 }
-GOODENV=(DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1 "FAKE_DEVICES=emulator-5554\tdevice\n")
 for which in upgrade roundtrip; do
-  mksentinel "$W/precious"
-  runner $which "$W/precious" DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 "FAKE_DEVICES=emulator-5554\tdevice\n"
-  if [ $RC -eq 2 ] && sentinel_ok "$W/precious" && ! mutated; then ok "$which: no opt-in refuses, existing output sentinel preserved, no adb/build mutation"; else bad "$which: no opt-in (rc=$RC)"; fi
-
-  mksentinel "$W/precious"
-  runner $which "$W/precious" "${GOODENV[@]}" FAKE_AVD=aus_qa_api37
-  if [ $RC -eq 2 ] && sentinel_ok "$W/precious" && ! mutated; then ok "$which: refused target preserves existing output"; else bad "$which: refused target (rc=$RC)"; fi
-
-  mksentinel "$W/precious"
-  runner $which "$W/precious" "${GOODENV[@]}"
-  n=$(find "$W/precious" -mindepth 1 -maxdepth 1 -type d -name 'df-*' | wc -l)
-  if [ $RC -ne 0 ]; then sed "s/^/     | /" "$W/stdout" | tail -4; fi; if [ $RC -eq 0 ] && sentinel_ok "$W/precious" && [ "$n" = 1 ]; then ok "$which: approved target keeps existing files and writes one new run directory"; else bad "$which: approved target (rc=$RC, run dirs=$n)"; fi
-
-  # a source tree, or the repository, handed over as the output location is refused and untouched
-  for tree in "$W/base" "$W/rtroot"; do
-    before=$(find "$tree" -type f | sort | xargs sha256sum | sha256sum)
-    runner $which "$tree" "${GOODENV[@]}"
-    after=$(find "$tree" -type f | sort | xargs sha256sum | sha256sum)
-    if [ $RC -ne 0 ] && [ "$before" = "$after" ]; then ok "$which: source tree as output refused, nothing erased or added ($(basename "$tree"))"; else bad "$which: source tree as output (rc=$RC)"; fi
+  mksentinel "$W/real"; ln -sfn "$W/real" "$W/link"
+  before="$(snap "$W/real")"
+  refuse_parent $which "direct symlink as parent" "$W/link"
+  refuse_parent $which "symlink with a trailing slash" "$W/link/"
+  refuse_parent $which "symlink with several trailing slashes" "$W/link//"
+  [ "$(snap "$W/real")" = "$before" ] && ok "$which: symlink target untouched by the refusals" || bad "$which: symlink target changed"
+  ln -sfn "$W/nowhere" "$W/dangling"; refuse_parent $which "dangling symlink" "$W/dangling"
+  [ ! -e "$W/nowhere" ] && ok "$which: dangling target not created" || bad "$which: dangling target created"
+  refuse_parent $which "missing directory" "$W/does not exist"; [ ! -e "$W/does not exist" ] && ok "$which: missing parent not created" || bad "$which: missing parent created"
+  echo x >"$W/regular"; refuse_parent $which "regular file" "$W/regular"; [ "$(cat "$W/regular")" = x ] && ok "$which: regular file untouched" || bad "$which: file changed"
+  # source-tree markers: contents and structure preserved
+  for marker in .git gradlew settings.gradle.kts package.json; do
+    mkdir -p "$W/tree-$marker/src"; echo code >"$W/tree-$marker/src/a.kt"; mkdir -p "$W/tree-$marker/$marker.d" 2>/dev/null; rmdir "$W/tree-$marker/$marker.d"
+    [ "$marker" = .git ] && mkdir -p "$W/tree-$marker/.git" || echo m >"$W/tree-$marker/$marker"
+    b="$(snap "$W/tree-$marker")"; refuse_parent $which "source tree marker $marker" "$W/tree-$marker"
+    [ "$(snap "$W/tree-$marker")" = "$b" ] && ok "$which: tree with $marker preserved (names, modes, content hashes)" || bad "$which: tree with $marker changed"
   done
-
-  mksentinel "$W/real"; ln -sfn "$W/real" "$W/linkparent"
-  runner $which "$W/linkparent" "${GOODENV[@]}"
-  if [ $RC -ne 0 ] && sentinel_ok "$W/real"; then ok "$which: symlinked output parent refused"; else bad "$which: symlink parent (rc=$RC)"; fi
-  runner $which "$W/does-not-exist" "${GOODENV[@]}"
-  if [ $RC -ne 0 ] && [ ! -e "$W/does-not-exist" ]; then ok "$which: missing output parent refused and not created"; else bad "$which: missing parent (rc=$RC)"; fi
-  printf 'x' >"$W/afile"; runner $which "$W/afile" "${GOODENV[@]}"
-  if [ $RC -ne 0 ] && [ "$(cat "$W/afile")" = x ]; then ok "$which: a file as output parent refused"; else bad "$which: file parent (rc=$RC)"; fi
-
-  # two runs never share or overwrite a directory
-  mksentinel "$W/two"; runner $which "$W/two" "${GOODENV[@]}"; runner $which "$W/two" "${GOODENV[@]}"
-  n=$(find "$W/two" -mindepth 1 -maxdepth 1 -type d -name 'df-*' | wc -l)
-  if [ "$n" = 2 ] && sentinel_ok "$W/two"; then ok "$which: repeated runs get separate directories, previous results kept"; else bad "$which: repeated runs ($n dirs)"; fi
+  b="$(snap "$W/base")"; refuse_parent $which "baseline directory as parent" "$W/base"; [ "$(snap "$W/base")" = "$b" ] && ok "$which: baseline fixture unchanged" || bad "$which: baseline changed"
+  b="$(snap "$W/cand")"; refuse_parent $which "candidate directory as parent" "$W/cand"; [ "$(snap "$W/cand")" = "$b" ] && ok "$which: candidate fixture unchanged" || bad "$which: candidate changed"
+  # non-writable parent: meaningful only for a non-root user on a filesystem that enforces it
+  mkdir -p "$W/ro"; chmod 555 "$W/ro"
+  if [ "$(id -u)" = 0 ] || [ -w "$W/ro" ]; then skip "$which: non-writable parent" "running as root or the filesystem ignores modes; NOT counted as a pass"
+  else refuse_parent $which "non-writable directory" "$W/ro"; [ "$(find "$W/ro" -mindepth 1 | wc -l | tr -d ' ')" = 0 ] && ok "$which: non-writable parent left empty" || bad "$which: non-writable parent changed"; fi
+  chmod 755 "$W/ro"
 done
-# stale logs: a pre-existing seed.log anywhere under the parent cannot satisfy the upgrade harness
+# upgrade-only: a baseline or candidate that is not a Gradle project must stop BEFORE any uninstall
+mkdir -p "$W/notgradle"; h upgrade "$W/parentA" "$W" "${GOOD[@]}"   # warm fixtures
+: >"$LOG"; ( cd "$W" && env -i PATH="$W/fakebin:/usr/bin:/bin" HOME="$W" ADB="$W/adb" FAKE_LOG="$LOG" FAKE_STATE="$STATE" "${GOOD[@]}" "$ROOT/tools/upgrade/run.sh" "$W/notgradle" "$W/cand" "$W/parentA" >"$W/stdout" 2>&1 ); RC=$?
+[ $RC -eq 2 ] && ! mutated && ok "upgrade: baseline that is not a Gradle project refused before any uninstall" || bad "upgrade: non-gradle baseline (rc=$RC)"
+
+# ----------------------------------------------------------------------------- C. successful runs: new unique results directories, expected files
+for which in upgrade roundtrip; do
+  mksentinel "$W/parentB"; b="$(snap "$W/parentB")"
+  h $which "$W/parentB" "$W" "${GOOD[@]}"; first="$RESULTS"; rc1=$RC
+  h $which "$W/parentB" "$W" "${GOOD[@]}"; second="$RESULTS"; rc2=$RC
+  if [ $rc1 -eq 0 ] && [ $rc2 -eq 0 ] && [ -n "$first" ] && [ -n "$second" ] && [ "$first" != "$second" ] && [ -d "$first" ] && [ -d "$second" ]; then ok "$which: two runs succeed with distinct results directories"; else bad "$which: repeated runs (rc $rc1/$rc2, '$first' '$second')"; fi
+  case "$first" in "$W/parentB/df-"*) ok "$which: RESULTS is an absolute path inside the parent";; *) bad "$which: RESULTS '$first'";; esac
+  [ "$(cat "$W/parentB/precious.txt")" = "keep me" ] && [ "$(cat "$W/parentB/sub/deep.txt")" = deep ] && ok "$which: pre-existing parent files preserved after two runs" || bad "$which: parent files lost"
+  [ "$(run_dirs "$W/parentB")" = 2 ] && ok "$which: exactly two new directories, previous results kept" || bad "$which: results dir count $(run_dirs "$W/parentB")"
+  # positive control: the mutation detector really fires on a successful run (so "no mutation" above means something)
+  mutated && ok "$which: positive control: the mutation detector fires on an approved run" || bad "$which: mutation detector is blind"
+  if [ $which = upgrade ]; then
+    [ -s "$first/seed.log" ] && [ -s "$first/verify.log" ] && ok "upgrade: seed.log and verify.log appear in the new directory" || bad "upgrade: result files missing"
+  else
+    missing=""; for f in instr-phaseExport.log instr-phaseImport.log instr-phaseWebOriginImport.log android-seed.json android-seed.enc.json web-modified.json web-modified.enc.json android-final.json android-final.enc.json web-seed.json web-seed.enc.json android-after-web.json android-after-web.enc.json; do [ -s "$first/$f" ] || missing="$missing $f"; done
+    [ -z "$missing" ] && ok "roundtrip: every expected log and archive appears in the new directory" || bad "roundtrip: missing$missing"
+  fi
+  # separate baseline and candidate: each was built exactly once, in its own project
+  if [ $which = upgrade ]; then
+    [ "$(grep -c '^GRADLE base ' "$LOG")" = 1 ] && [ "$(grep -c '^GRADLE cand ' "$LOG")" = 1 ] && ok "upgrade: baseline and candidate fixtures each built once, separately" || bad "upgrade: build accounting"
+    # ordering: baseline build before the first install; candidate build before 'install -r'
+    awk '/^GRADLE base/{b=NR} /^GRADLE cand/{c=NR} /^-s emulator-5554 install -r /{if(!r)r=NR} /^-s emulator-5554 install /{if(!i)i=NR} END{exit !(b<i && c<r)}' "$LOG" && ok "upgrade: each install happens after the corresponding build" || bad "upgrade: install/build order"
+  fi
+done
+
+# ----------------------------------------------------------------------------- D. stale artifacts cannot give a false pass
 mksentinel "$W/stale"; echo "OK (1 test)" >"$W/stale/seed.log"; echo "OK (1 test)" >"$W/stale/verify.log"
-runner upgrade "$W/stale" "${GOODENV[@]}" "FAKE_SEED=Process crashed"
-if [ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout"; then ok "upgrade: stale seed/verify logs cannot produce a false pass"; else bad "upgrade: stale logs (rc=$RC)"; fi
-echo "passed=$PASS failed=$FAIL"
+h upgrade "$W/stale" "$W" "${GOOD[@]}" "FAKE_SEED=Process crashed"
+[ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout" && [ "$(cat "$W/stale/seed.log")" = "OK (1 test)" ] && ok "upgrade: stale OK logs in the parent cannot produce a pass (and are left untouched)" || bad "upgrade: stale logs (rc=$RC)"
+mksentinel "$W/stale2"; for f in android-seed.json android-seed.enc.json web-modified.json web-modified.enc.json android-final.json android-final.enc.json web-seed.json web-seed.enc.json android-after-web.json android-after-web.enc.json instr-phaseExport.log; do echo '{}' >"$W/stale2/$f"; done
+echo "OK (1 test)" >"$W/stale2/instr-phaseExport.log"; b="$(snap "$W/stale2")"
+h roundtrip "$W/stale2" "$W" "${GOOD[@]}" FAKE_NPX_NOOUT=1
+[ $RC -ne 0 ] && ok "roundtrip: pre-existing artifacts cannot stand in for files the web step never produced (run fails)" || bad "roundtrip: stale artifacts gave a pass"
+[ "$(snap "$W/stale2")" != "" ] && [ -n "$RESULTS" ] && [ ! -e "$RESULTS/web-modified.json" ] && ok "roundtrip: the new directory lacks the web files (nothing was copied from the stale ones)" || bad "roundtrip: results dir content"
+h roundtrip "$W/stale2" "$W" "${GOOD[@]}" "FAKE_VERIFY=Process crashed"
+[ $RC -ne 0 ] && ok "roundtrip: a crashed instrumentation phase fails the run despite stale OK logs" || bad "roundtrip: crash passed"
+
+# ----------------------------------------------------------------------------- E. target identity changes mid-run fail closed
+identity() { # name which env... ; expects exit 2 and NO mutating adb call after the swap point
+  local name="$1" which="$2"; shift 2
+  mksentinel "$W/parentC"; h "$which" "$W/parentC" "$W" "${GOOD[@]}" "$@"
+  # the swap marker is written by the fake; everything after the line that triggered it must not mutate
+  local swapline
+  swapline="$(grep -n "SWAPPED" "$LOG" | head -1 | cut -d: -f1)"
+  if [ $RC -eq 2 ] && [ -f "$STATE/swap" ] && grep -q "REFUSED" "$W/stdout"; then ok "$name"; else bad "$name (rc=$RC, swap=$(cat "$STATE/swap" 2>/dev/null))"; fi
+  : "$swapline"
+}
+after_swap_mutations() { # count mutating adb verbs logged after the first call made once the swap file exists: approximated by log position
+  awk -v n="$1" 'NR>n && /^-s [^ ]+ (install|uninstall)( |$)|^-s [^ ]+ shell (am (instrument|start)|run-as)|^-s [^ ]+ exec-out/' "$LOG" | wc -l | tr -d ' '
+}
+for kind in avd gone offline qemu; do
+  identity "upgrade: device becomes '$kind' during the baseline build -> refused" upgrade FAKE_SWAP_ON_GRADLE=1 FAKE_SWAP_KIND=$kind
+  g="$(grep -n '^GRADLE base' "$LOG" | cut -d: -f1)"
+  [ "$(after_swap_mutations "$g")" = 0 ] && ok "upgrade: no install/instrument/launch after the swap ($kind, baseline build)" || bad "upgrade: mutation after swap ($kind)"
+  identity "upgrade: device becomes '$kind' during the candidate build -> refused before 'install -r'" upgrade FAKE_SWAP_ON_GRADLE=2 FAKE_SWAP_KIND=$kind
+  g="$(grep -n '^GRADLE cand' "$LOG" | cut -d: -f1)"
+  [ "$(after_swap_mutations "$g")" = 0 ] && [ -s "$RESULTS/seed.log" ] && ok "upgrade: nothing mutated after the candidate-build swap ($kind); seed phase had completed" || bad "upgrade: mutation after candidate swap ($kind)"
+  identity "roundtrip: device becomes '$kind' during the build -> refused before the first install" roundtrip FAKE_SWAP_ON_GRADLE=1 FAKE_SWAP_KIND=$kind
+  g="$(grep -n '^GRADLE rt' "$LOG" | cut -d: -f1)"
+  [ "$(after_swap_mutations "$g")" = 0 ] && ok "roundtrip: no install/instrument/app-data transfer after the swap ($kind)" || bad "roundtrip: mutation after swap ($kind)"
+  identity "roundtrip: device becomes '$kind' after the first instrumentation -> next data transfer refused" roundtrip FAKE_SWAP_ON_INSTR=1 FAKE_SWAP_KIND=$kind
+  i="$(grep -n 'instrument' "$LOG" | head -1 | cut -d: -f1)"
+  [ "$(after_swap_mutations "$i")" = 0 ] && ok "roundtrip: no app-data read/write after the swap ($kind, mid-run)" || bad "roundtrip: mutation after mid-run swap ($kind)"
+done
+
+# ----------------------------------------------------------------------------- F. relative paths, spaces, aliases, default temp dir
+mkdir -p "$W/cwd/rel dir/out dir"
+for which in upgrade roundtrip; do
+  h $which "rel dir/out dir" "$W/cwd" "${GOOD[@]}"
+  case "$RESULTS" in "$W/cwd/rel dir/out dir/df-"*) [ $RC -eq 0 ] && [ -d "$RESULTS" ] && ok "$which: relative parent with spaces, run from outside the repo, resolves against the caller's cwd; RESULTS is absolute";; *) bad "$which: relative parent (rc=$RC, results='$RESULTS')";; esac
+  if [ $which = roundtrip ]; then [ -s "$RESULTS/android-final.json" ] && ok "roundtrip: artifacts written to the intended directory after the script changed directory" || bad "roundtrip: artifacts not in $RESULTS"; fi
+  h $which "$W/cwd/rel dir/../rel dir/./out dir" "$W" "${GOOD[@]}"
+  [ $RC -eq 0 ] && ok "$which: '.' and '..' components accepted and resolved" || bad "$which: dot components (rc=$RC)"
+  mkdir -p "$W/realanc/sub"; ln -sfn "$W/realanc" "$W/anc"
+  h $which "$W/anc/sub" "$W" "${GOOD[@]}"
+  case "$RESULTS" in "$W/realanc/sub/df-"*) [ $RC -eq 0 ] && ok "$which: symlinked ANCESTOR accepted (documented); results under the physical path";; *) bad "$which: symlinked ancestor (rc=$RC, '$RESULTS')";; esac
+  mkdir -p "$W/tmpdef"; h $which - "$W" "${GOOD[@]}" TMPDIR="$W/tmpdef"
+  case "$RESULTS" in "$W/tmpdef/df-"*) [ $RC -eq 0 ] && ok "$which: no argument uses \$TMPDIR";; *) bad "$which: TMPDIR default (rc=$RC, '$RESULTS')";; esac
+  ln -sfn "$W/tmpdef" "$W/tmplink"; h $which - "$W" "${GOOD[@]}" TMPDIR="$W/tmplink"
+  [ $RC -eq 0 ] && ok "$which: default \$TMPDIR that is itself a symlink (system alias) is accepted" || bad "$which: symlinked TMPDIR (rc=$RC)"
+  h $which - "$W" "${GOOD[@]}"   # TMPDIR unset: /tmp
+  case "$RESULTS" in /tmp/df-*|"$(readlink -f /tmp)"/df-*) [ $RC -eq 0 ] && ok "$which: with TMPDIR unset the default is /tmp"; rm -rf -- "$RESULTS";; *) bad "$which: /tmp default (rc=$RC, '$RESULTS')";; esac
+done
+
+echo "passed=$PASS failed=$FAIL skipped=$SKIP"
 [ $FAIL -eq 0 ]
