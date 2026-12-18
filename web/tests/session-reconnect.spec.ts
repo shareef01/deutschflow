@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { createSessionToken, deriveSessionSigningSecret, SESSION_COOKIE } from "../src/lib/auth/session";
 import { createTestStorageState } from "./global-setup";
-import { TestServer } from "./helpers/next-server";
+import { TestServer, ensureControlled } from "./helpers/next-server";
 import { TEST_PASSWORD, TEST_SESSION_SECRET } from "./global-setup";
 
 /**
@@ -53,7 +53,7 @@ for (const kind of ["expired", "revoked-by-epoch"] as const) {
       return keys.length > 0 && Boolean(await (await caches.open(keys[0])).match("/vocabulary"));
     }), { timeout: 20_000 }).toBe(true);
     await page.reload();
-    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 20_000 }).toBe(true);
+    await ensureControlled(page, test.info());
 
     // Network gone for a long time: the session ages out meanwhile (replace the cookie with an invalid one).
     await server.stop();

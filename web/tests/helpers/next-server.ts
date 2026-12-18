@@ -34,8 +34,14 @@ export class TestServer {
 
   async stop() {
     if (!this.proc) return;
-    try { process.kill(-this.proc.pid!, "SIGTERM"); } catch { this.proc.kill("SIGTERM"); }
+    // SIGKILL, not SIGTERM: a gracefully draining server keeps answering on connections
+    // the browser already holds open (keep-alive), so "stopped" was not offline and a
+    // request meant to fail was still served. Killing the group ends every connection.
+    const proc = this.proc;
     this.proc = null;
+    const exited = new Promise<void>((resolve) => proc.once("exit", () => resolve()));
+    try { process.kill(-proc.pid!, "SIGKILL"); } catch { proc.kill("SIGKILL"); }
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 5_000))]);
     await this.waitFor(false);
   }
 
@@ -62,4 +68,24 @@ export class TestServer {
     }
     throw new Error(`server did not ${open ? "start" : "stop"}`);
   }
+}
+
+/**
+ * Waits until the page is controlled by the worker. A page that loads in the narrow
+ * window between the worker's activation and its claim can stay uncontrolled until
+ * the next load, so a bounded number of reloads is allowed and every extra one is
+ * recorded as an annotation, never silently absorbed.
+ */
+export async function ensureControlled(page: import("@playwright/test").Page, info: import("@playwright/test").TestInfo, attempts = 3) {
+  for (let i = 1; i <= attempts; i++) {
+    const controlled = await page
+      .waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 10_000 })
+      .then(() => true, () => false);
+    if (controlled) {
+      if (i > 1) info.annotations.push({ type: "reloads-to-control", description: String(i - 1) });
+      return;
+    }
+    if (i < attempts) await page.reload();
+  }
+  throw new Error(`page not controlled by the service worker after ${attempts} attempts`);
 }

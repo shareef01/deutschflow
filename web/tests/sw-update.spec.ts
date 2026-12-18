@@ -60,7 +60,8 @@ async function waitFor(open: boolean) {
 
 async function stop(proc: ChildProcess | null) {
   if (!proc) return;
-  try { process.kill(-proc.pid!, "SIGTERM"); } catch { proc.kill("SIGTERM"); }
+  // SIGKILL: a draining server keeps serving connections the browser holds open.
+  try { process.kill(-proc.pid!, "SIGKILL"); } catch { proc.kill("SIGKILL"); }
   await waitFor(false);
 }
 

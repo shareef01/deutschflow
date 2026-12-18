@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { STORAGE_STATE } from "./global-setup";
-import { TestServer } from "./helpers/next-server";
+import { TestServer, ensureControlled } from "./helpers/next-server";
 
 /**
  * Real offline start on every engine (Round 4): the server is stopped, not the
@@ -69,7 +69,7 @@ test("the app starts and shows saved data with the server gone", async ({ browse
   }), { timeout: 20_000 }).toBe(true);
   // The page itself must be controlled, or a reload goes to the network first on some engines.
   await page.reload();
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 20_000 }).toBe(true);
+  await ensureControlled(page, test.info());
 
   await server.stop();
 
