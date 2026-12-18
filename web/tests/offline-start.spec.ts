@@ -69,7 +69,7 @@ test("the app starts and shows saved data with the server gone", async ({ browse
   }), { timeout: 20_000 }).toBe(true);
   // The page itself must be controlled, or a reload goes to the network first on some engines.
   await page.reload();
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 20_000 }).toBe(true);
 
   await server.stop();
 

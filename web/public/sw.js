@@ -338,6 +338,23 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then(async (response) => {
+          // A navigation is fetched with redirect "manual", so a gate redirect to /login
+          // arrives as an opaque redirect: not `redirected`, no readable target. Matching
+          // only the two cases below therefore never fired for an expired or revoked
+          // session, and the protected shell stayed cached despite docs/SECURITY.md
+          // section 5. Probe where it goes (same-origin, following) and purge on /login.
+          // The browser still receives the original redirect and follows it itself.
+          if (response.type === "opaqueredirect") {
+            event.waitUntil(
+              fetch(request.url, { credentials: "same-origin", redirect: "follow" })
+                .then((probe) => {
+                  if (new URL(probe.url).pathname === "/login") return purgeAppShellCache();
+                })
+                .catch(() => {})
+            );
+            return response;
+          }
+
           // If session expired or logged out, network redirects to /login or returns /login.
           // Invalidate cached private app routes to protect shared devices.
           if (
