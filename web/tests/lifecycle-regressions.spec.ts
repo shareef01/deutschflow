@@ -1,4 +1,8 @@
+import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
 import { test, expect, type Page } from "@playwright/test";
+
+// Mocked Groq answers must reach the page on WebKit, where a controlling service worker bypasses page.route.
+test.use({ serviceWorkers: "block" });
 
 async function configure(page: Page) {
   await page.goto("/settings");
@@ -66,8 +70,9 @@ for (const mode of ["transcript", "transcript-type", "repetition", "roleplay"] a
 test("hidden roleplay makes no request; activation opens exactly once", async ({ page }) => {
   let requests = 0;
   await page.route("https://api.groq.com/**", route => {
+    if (answerPreflight(route)) return;
     requests++;
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
+    return route.fulfill({ headers: CORS_HEADERS, contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
       content: "Response: Guten Tag!\nContext: A greeting.",
     } }] }) });
   });
@@ -87,8 +92,9 @@ test("hidden roleplay makes no request; activation opens exactly once", async ({
 test("a failed roleplay read preserves saved chat and Retry restores it", async ({ page }) => {
   let requests = 0;
   await page.route("https://api.groq.com/**", route => {
+    if (answerPreflight(route)) return;
     requests++;
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
+    return route.fulfill({ headers: CORS_HEADERS, contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
       content: "Response: SHOULD NOT REPLACE SAVED CHAT",
     } }] }) });
   });

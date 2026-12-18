@@ -1,0 +1,59 @@
+import { test, expect } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { STORAGE_STATE } from "./global-setup";
+import { TestServer } from "./helpers/next-server";
+
+/**
+ * Real offline start on every engine (Round 4): the server is stopped, not the
+ * browser's network emulated. After one online visit the app must start from the
+ * worker's cache, and learner data saved earlier must still be there.
+ */
+const server = new TestServer(process.cwd(), 3302);
+test.describe.configure({ mode: "serial" });
+test.beforeAll(() => server.start());
+test.afterAll(() => server.stop());
+
+const archive = {
+  format: "deutschflow-library", version: 4, exportedAt: "2026-12-01T00:00:00.000Z",
+  vocabulary: [{
+    id: 1, germanText: "Offlinewort", germanTextKey: "offlinewort", englishTranslation: "offline word", timestamp: 1_700_000_000_000,
+    exampleSentence: "", article: "das", plural: "", conjugation: "", synonyms: "", antonyms: "", nextReview: 0, interval: 0,
+    easeFactor: 2.5, reviewCount: 0, remoteId: "00000000-0000-4000-8000-0000000000aa", lastModifiedAt: 1_700_000_100_000,
+  }],
+  transcripts: [], userStats: [], activityLog: [], reviewEvents: [], roleplayMessages: [],
+};
+
+test("the app starts and shows saved data with the server gone", async ({ browser }, testInfo) => {
+  const context = await browser.newContext({ storageState: STORAGE_STATE });
+  const page = await context.newPage();
+  const file = testInfo.outputPath("offline-archive.json");
+  writeFileSync(file, JSON.stringify(archive));
+
+  await page.goto(`${server.origin}/settings`);
+  await page.locator('input[type="file"]').setInputFiles(file);
+  await expect(page.getByText(/Library restored|Import completed/).first()).toBeVisible();
+
+  // Visit what must work offline, then wait until the worker controls the page and cached it.
+  for (const path of ["/vocabulary", "/transcript"]) await page.goto(`${server.origin}${path}`);
+  await expect.poll(() => page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const keys = (await caches.keys()).filter((k) => k.startsWith("deutschflow-"));
+    const cache = keys.length ? await caches.open(keys[0]) : null;
+    const hit = cache ? await cache.match("/transcript") : null;
+    return Boolean(reg?.active) && Boolean(hit);
+  }), { timeout: 20_000 }).toBe(true);
+  // The page itself must be controlled, or a reload goes to the network first on some engines.
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+
+  await server.stop();
+
+  await page.goto(`${server.origin}/transcript`);
+  await expect(page.locator("h1")).toHaveText("Transcript");
+  await page.goto(`${server.origin}/vocabulary`);
+  await expect(page.getByText("Offlinewort", { exact: true })).toBeVisible();
+  // Data written while offline persists through a reload too.
+  await page.reload();
+  await expect(page.getByText("Offlinewort", { exact: true })).toBeVisible();
+  await context.close();
+});

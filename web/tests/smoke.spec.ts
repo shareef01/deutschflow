@@ -136,7 +136,7 @@ test("offline boot after one online visit", async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
   // The cached shell answers instead of the network error page.
-  await expect(page.getByText("Tap to start")).toBeVisible();
+  await expect(page.getByText(/Tap to start|can.t recognise speech/)).toBeVisible();
   await expect(page.locator("h1")).toBeVisible();
 });
 

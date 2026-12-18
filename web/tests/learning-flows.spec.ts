@@ -1,4 +1,8 @@
+import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
 import { test, expect, type Page } from "@playwright/test";
+
+// Mocked Groq answers must reach the page on WebKit, where a controlling service worker bypasses page.route.
+test.use({ serviceWorkers: "block" });
 
 async function configure(page: Page) {
   await page.goto("/settings");
@@ -26,13 +30,14 @@ test("typed translation stays visible, saves its source, and passes CEFR to word
   });
   const prompts: string[] = [];
   await page.route("https://api.groq.com/**", async route => {
+    if (answerPreflight(route)) return;
     const body = route.request().postDataJSON();
     prompts.push(body.messages[0].content);
     const details = body.messages.at(-1).content === "Morgen";
     const content = details
       ? { word: "Morgen", article: "der", plural: "Morgen", meaning: "morning", example_sentence: "Guten Morgen", synonyms: [], antonyms: [] }
       : { translation: "Good morning", keywords: ["Morgen"], example: "Guten Morgen", grammar: [] };
-    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }) });
+    await route.fulfill({ headers: CORS_HEADERS, contentType: "application/json", body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }) });
   });
   await configure(page);
   await page.goto("/transcript");
@@ -69,8 +74,9 @@ test("roleplay respects autoplay for both opening and continuation", async ({ pa
   });
   let turns = 0;
   await page.route("https://api.groq.com/**", route => {
+    if (answerPreflight(route)) return;
     turns++;
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
+    return route.fulfill({ headers: CORS_HEADERS, contentType: "application/json", body: JSON.stringify({ choices: [{ message: {
       content: `Response: Antwort ${turns}\nContext: Reply ${turns}`,
     } }] }) });
   });
