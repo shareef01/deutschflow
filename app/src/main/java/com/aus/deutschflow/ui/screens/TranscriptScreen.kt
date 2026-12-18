@@ -78,6 +78,7 @@ fun TranscriptScreen(
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
     val finalText by viewModel.finalText.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
+    val typedResult by viewModel.typedResult.collectAsStateWithLifecycle()
     val isStarting by viewModel.isStarting.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
@@ -193,7 +194,8 @@ fun TranscriptScreen(
                 scope.launch { snackbarHostState.showSnackbar(copiedMessage) }
             },
             onSave = { viewModel.saveTranscript(finalText, translation) },
-            onSubmitTyped = { text -> viewModel.submitTypedText(text) }
+            onSubmitTyped = { text -> viewModel.submitTypedRequest(text) },
+            typedResult = typedResult
         )
 
         SnackbarHost(
@@ -215,24 +217,24 @@ fun TranscriptScreen(
 }
 
 /**
- * When a submitted typed sentence may leave the field (NF-004). It leaves only after
- * the request has been seen to run and then ended with a translation and no error,
- * and only if the field still holds the submitted text, so a newer edit survives.
+ * When a submitted typed sentence may leave the field (NF-004, IR-001). The decision is
+ * about one request: the one whose key was returned when the text was accepted. Only the
+ * terminal outcome published for THAT key can clear the field, and only if the field still
+ * holds the submitted text, so a newer edit survives. Results for other keys, and global
+ * UI state such as a busy flag, a translation or an error banner, are ignored.
  */
 internal object TypedDraft {
-    enum class Outcome { WAIT, SAW_BUSY, CLEAR, KEEP }
+    enum class Outcome { WAIT, CLEAR, KEEP }
 
     fun resolve(
+        pendingKey: String,
         submitted: String,
         current: String,
-        sawBusy: Boolean,
-        isBusy: Boolean,
-        translation: String,
-        error: String?
+        resultKey: String?,
+        succeeded: Boolean
     ): Outcome = when {
-        isBusy -> Outcome.SAW_BUSY
-        !sawBusy -> Outcome.WAIT
-        translation.isNotBlank() && error == null && current == submitted -> Outcome.CLEAR
+        resultKey != pendingKey -> Outcome.WAIT
+        succeeded && current == submitted -> Outcome.CLEAR
         else -> Outcome.KEEP
     }
 }
@@ -265,7 +267,8 @@ private fun TranscriptContent(
     onSpeakTranscript: (String) -> Unit,
     onCopyTranscript: (String) -> Unit,
     onSave: () -> Unit,
-    onSubmitTyped: (String) -> Boolean
+    onSubmitTyped: (String) -> String?,
+    typedResult: TranscriptViewModel.TypedResult?
 ) {
     val haptic = LocalHapticFeedback.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -275,20 +278,19 @@ private fun TranscriptContent(
     // TypedInput from different places, so state kept inside it was dropped on
     // every rotation, along with whatever the user had typed.
     var typedText by rememberSaveable { mutableStateOf("") }
-    // NF-004: the typed sentence stays in the field until its translation has
-    // succeeded. Clearing it when the ViewModel merely accepted the text lost the
-    // learner's only copy whenever the request failed. [draftSawBusy] guards the
-    // moment between acceptance and the busy flag rising.
+    // NF-004 / IR-001: the typed sentence stays in the field until the request it was
+    // submitted with has succeeded. [pendingKey] is that request's identity (it embeds
+    // the ViewModel instance, so a key restored after process death never matches).
     var pendingDraft by rememberSaveable { mutableStateOf<String?>(null) }
-    var draftSawBusy by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(isBusy, translation, errorState) {
+    var pendingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(typedResult, pendingKey) {
+        val key = pendingKey
         val draft = pendingDraft
-        if (draft != null) {
-            when (TypedDraft.resolve(draft, typedText, draftSawBusy, isBusy, translation, errorState)) {
+        if (key != null && draft != null) {
+            when (TypedDraft.resolve(key, draft, typedText, typedResult?.key, typedResult?.outcome == TranscriptViewModel.TypedOutcome.SUCCEEDED)) {
                 TypedDraft.Outcome.WAIT -> {}
-                TypedDraft.Outcome.SAW_BUSY -> draftSawBusy = true
-                TypedDraft.Outcome.CLEAR -> { typedText = ""; pendingDraft = null; draftSawBusy = false }
-                TypedDraft.Outcome.KEEP -> { pendingDraft = null; draftSawBusy = false }
+                TypedDraft.Outcome.CLEAR -> { typedText = ""; pendingDraft = null; pendingKey = null }
+                TypedDraft.Outcome.KEEP -> { pendingDraft = null; pendingKey = null }
             }
         }
     }
@@ -557,7 +559,7 @@ private fun TranscriptContent(
                                 onTextChange = { typedText = it },
                                 isBusy = isBusy,
                                 onSubmit = onSubmitTyped,
-                                onSubmitted = { pendingDraft = it; draftSawBusy = false },
+                                onSubmitted = { text, key -> pendingDraft = text; pendingKey = key },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = Spacing.md, vertical = Spacing.xs)
@@ -599,7 +601,7 @@ private fun TranscriptContent(
                                     onTextChange = { typedText = it },
                                     isBusy = isBusy,
                                     onSubmit = onSubmitTyped,
-                                onSubmitted = { pendingDraft = it; draftSawBusy = false },
+                                onSubmitted = { text, key -> pendingDraft = text; pendingKey = key },
                                     compact = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -811,17 +813,18 @@ private fun TypedInput(
     text: String,
     onTextChange: (String) -> Unit,
     isBusy: Boolean,
-    onSubmit: (String) -> Boolean,
-    onSubmitted: (String) -> Unit,
+    onSubmit: (String) -> String?,
+    onSubmitted: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val canSubmit = !isBusy && text.isNotBlank()
     val submit = {
-        if (canSubmit && onSubmit(text)) {
-            // The draft stays until the translation succeeds; see TranscriptContent.
-            onSubmitted(text)
+        val key = if (canSubmit) onSubmit(text) else null
+        if (key != null) {
+            // The draft stays until THIS request succeeds; see TranscriptContent.
+            onSubmitted(text, key)
             // Out of the way, so the translation that is about to arrive is visible.
             keyboard?.hide()
         }

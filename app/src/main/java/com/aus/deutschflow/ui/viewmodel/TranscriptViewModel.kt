@@ -285,20 +285,44 @@ class TranscriptViewModel @Inject constructor(
      * @return true if the text was accepted, so the screen clears its field only
      * then and a refused submit keeps what the user typed.
      */
-    fun submitTypedText(text: String): Boolean {
-        if (microphoneStart?.isActive == true || isStarting.value) return false
+    fun submitTypedText(text: String): Boolean = submitTypedRequest(text) != null
+
+    /**
+     * Like [submitTypedText], but returns the identity of the accepted request (null if
+     * refused). The terminal outcome of exactly that request is published on
+     * [typedResult], so the screen clears the field for the request it submitted and
+     * never for a speech result, an older result or an unrelated busy transition.
+     * The key carries this ViewModel's [instanceId], so a key restored after process
+     * death can never match a request of the new process.
+     */
+    fun submitTypedRequest(text: String): String? {
+        if (microphoneStart?.isActive == true || isStarting.value) return null
         val utterance = typedUtterance(
             text,
             isListening = speechRecognizerHelper.isListening.value,
             isBusy = speechRecognizerHelper.isProcessing.value || _isTranslating.value
-        ) ?: return false
+        ) ?: return null
         // Same reasons as startListening: a slower answer for the previous utterance
         // must not land on this one, and its analysis must not linger beneath it.
         utteranceToken++
         _permissionDenied.value = false
         clearResult()
-        return speechRecognizerHelper.submitTyped(utterance)
+        val key = "$instanceId:${++typedSequence}"
+        activeTyped = key to utterance
+        if (speechRecognizerHelper.submitTyped(utterance)) return key
+        activeTyped = null
+        return null
     }
+
+    /** How a typed request ended. Only these two are ever published. */
+    enum class TypedOutcome { SUCCEEDED, FAILED }
+    data class TypedResult(val key: String, val outcome: TypedOutcome)
+
+    private val instanceId = java.util.UUID.randomUUID().toString()
+    private var typedSequence = 0L
+    private var activeTyped: Pair<String, String>? = null
+    private val _typedResult = MutableStateFlow<TypedResult?>(null)
+    val typedResult: StateFlow<TypedResult?> = _typedResult
 
     /** Forgets the last utterance's analysis, ahead of a new one. */
     private fun clearResult() {
@@ -338,6 +362,10 @@ class TranscriptViewModel @Inject constructor(
     @VisibleForTesting
     internal suspend fun handleUtterance(text: String) {
         val token = ++utteranceToken
+        // Which typed request (if any) this utterance is. A spoken utterance, or one for a
+        // request that has already been superseded, carries no key and publishes nothing.
+        val typedKey = activeTyped?.takeIf { it.second == text }?.first
+        if (typedKey != null) activeTyped = null
         _isTranslating.value = true
         try {
             // Inside the try: filing the transcript is the first thing here that can
@@ -379,6 +407,9 @@ class TranscriptViewModel @Inject constructor(
                     }.toString()
 
                     transcriptDao.updateAnalysis(transcriptId.toInt(), result.translation, analysisJson)
+                    // Success only once the write has committed: a failed write throws
+                    // above and ends as FAILED, so the draft is kept.
+                    if (typedKey != null) _typedResult.value = TypedResult(typedKey, TypedOutcome.SUCCEEDED)
                 }
                 is AIResult.Failure -> {
                     // Never let a failure reach the translation field: the Save button
@@ -390,6 +421,7 @@ class TranscriptViewModel @Inject constructor(
                     _aiError.value = result.message
                     _aiErrorNeedsSettings.value = result.kind == AIFailureKind.MISSING_API_KEY ||
                         result.kind == AIFailureKind.INVALID_API_KEY
+                    if (typedKey != null) _typedResult.value = TypedResult(typedKey, TypedOutcome.FAILED)
                 }
             }
         } catch (e: CancellationException) {
@@ -403,7 +435,10 @@ class TranscriptViewModel @Inject constructor(
             Log.w(TAG, "Could not process the utterance", e)
             // Only if this is still the utterance on screen: a slow failure that lands
             // after the next sentence was translated must not blank that translation.
-            if (token == utteranceToken) _translation.value = ""
+            if (token == utteranceToken) {
+                _translation.value = ""
+                if (typedKey != null) _typedResult.value = TypedResult(typedKey, TypedOutcome.FAILED)
+            }
         } finally {
             // A stale utterance must not clear the spinner of the newer one that
             // replaced it.

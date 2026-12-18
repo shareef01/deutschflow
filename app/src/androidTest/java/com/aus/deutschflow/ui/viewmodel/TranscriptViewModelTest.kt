@@ -510,4 +510,77 @@ class TranscriptViewModelTest {
         assertEquals("", vm.translation.first())
         assertEquals("", database.transcriptDao().getAllTranscriptsList().single().translation)
     }
+
+    // ---- IR-001: the outcome is published for the request that was submitted ----
+
+    private suspend fun typedResultFor(vm: TranscriptViewModel, key: String) =
+        withTimeout(10_000) { vm.typedResult.first { it?.key == key } }
+
+    @Test
+    fun aTypedRequestPublishesItsOwnSuccessEvenWhenItIsFast() = runBlocking {
+        val translator = GatedTranslator(context)
+        translator.answer("Guten Morgen", "Good morning")   // answered before it is even asked
+        val vm = viewModelWith(translator)
+        val key = requireNotNull(vm.submitTypedRequest("Guten Morgen"))
+        assertEquals(TranscriptViewModel.TypedOutcome.SUCCEEDED, typedResultFor(vm, key)!!.outcome)
+    }
+
+    @Test
+    fun aFailedTypedRequestPublishesFailedAndARetryHasANewKey() = runBlocking {
+        val translator = GatedTranslator(context)
+        translator.fail("Guten Morgen", "Could not reach Groq")
+        val vm = viewModelWith(translator)
+        val first = requireNotNull(vm.submitTypedRequest("Guten Morgen"))
+        assertEquals(TranscriptViewModel.TypedOutcome.FAILED, typedResultFor(vm, first)!!.outcome)
+        withTimeout(5_000) { vm.isBusy.first { !it } }
+
+        translator.gates.clear(); translator.answer("Guten Morgen", "Good morning")
+        val retry = requireNotNull(vm.submitTypedRequest("Guten Morgen"))
+        assertTrue("a retry is a new request", retry != first)
+        assertEquals(TranscriptViewModel.TypedOutcome.SUCCEEDED, typedResultFor(vm, retry)!!.outcome)
+    }
+
+    @Test
+    fun aSpokenResultNeverPublishesATypedOutcome() = runBlocking {
+        val translator = GatedTranslator(context)
+        translator.answer("gesprochener Satz", "spoken sentence")
+        val vm = viewModelWith(translator)
+        vm.handleUtterance("gesprochener Satz")
+        assertNull("speech is not a typed request", vm.typedResult.value)
+    }
+
+    @Test
+    fun aSecondSubmitWhileBusyIsRefusedAndTheFirstStillResolves() = runBlocking {
+        val translator = GatedTranslator(context)
+        val vm = viewModelWith(translator)
+        val key = requireNotNull(vm.submitTypedRequest("Erster Satz"))
+        assertTrue(awaitCondition { translator.calls.get() == 1 })
+        assertNull("duplicate submit while the request is out", vm.submitTypedRequest("Erster Satz"))
+        translator.answer("Erster Satz", "First sentence")
+        assertEquals(TranscriptViewModel.TypedOutcome.SUCCEEDED, typedResultFor(vm, key)!!.outcome)
+        assertEquals("only one request was made", 1, translator.calls.get())
+    }
+
+    @Test
+    fun aTypedRequestFailingToPersistIsReportedAsFailedNotSucceeded() = runBlocking {
+        val translator = GatedTranslator(context)
+        translator.answer("Guten Tag", "Good day")
+        // A full disk, delivered where a real one would surface: the write of the analysis.
+        val fullDisk = object : com.aus.deutschflow.data.local.dao.TranscriptDao by database.transcriptDao() {
+            override suspend fun updateAnalysis(id: Int, translation: String, analysisJson: String, modifiedAt: Long) {
+                throw SQLiteFullException("database or disk is full")
+            }
+        }
+        val vm = TranscriptViewModel(
+            speechRecognizerHelper = SpeechRecognizerHelper(context),
+            vocabularyProcessor = translator,
+            vocabularyDao = database.vocabularyDao(),
+            transcriptDao = fullDisk,
+            preferenceManager = store.preferences,
+            widgetUpdater = WidgetUpdater(context),
+            ttsHelper = TTSHelper(context)
+        )
+        val key = requireNotNull(vm.submitTypedRequest("Guten Tag"))
+        assertEquals(TranscriptViewModel.TypedOutcome.FAILED, typedResultFor(vm, key)!!.outcome)
+    }
 }
