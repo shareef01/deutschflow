@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeutschFlow KDF benchmark</title>
+<style>body{font:16px system-ui;margin:1rem;max-width:40rem}pre{background:#eee;padding:.75rem;overflow:auto}button{font:inherit;padding:.6rem 1rem}</style>
+<h1>PBKDF2 benchmark</h1>
+<p>Measures PBKDF2-HMAC-SHA256 (the backup KDF) with WebCrypto on <em>this</em> device and browser.
+It touches no learner data and sends nothing anywhere. Run it on the real phone, plugged in or not,
+with the phone idle, and paste the JSON result into the review. Keep the screen on.</p>
+<p>Decision rule (Round 3): keep 210,000 iterations unless the 600,000 p95 is at or below 500 ms on a
+physical phone of the target class.</p>
+<button id="go">Run (about 1 minute)</button>
+<pre id="out">not run</pre>
+<script>
+const RUNS = 15, ITERS = [210000, 600000];
+const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)]; };
+async function once(iterations) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("benchmark-passphrase"), "PBKDF2", false, ["deriveKey"]);
+  const t = performance.now();
+  await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  return performance.now() - t;
+}
+document.getElementById("go").onclick = async () => {
+  const out = document.getElementById("out"); const result = { userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, deviceMemoryGb: navigator.deviceMemory ?? null, runs: RUNS, at: new Date().toISOString(), iterations: {} };
+  await once(10000); // warm-up, discarded
+  for (const it of ITERS) {
+    const t = [];
+    for (let i = 0; i < RUNS; i++) { t.push(await once(it)); out.textContent = `${it}: ${i + 1}/${RUNS}`; }
+    result.iterations[it] = { p50Ms: Math.round(q(t, .5)), p95Ms: Math.round(q(t, .95)), maxMs: Math.round(Math.max(...t)) };
+  }
+  result.meets600kRule = result.iterations[600000].p95Ms <= 500;
+  out.textContent = JSON.stringify(result, null, 2);
+};
+</script>
