@@ -1,0 +1,15 @@
+{
+  "contractVersion": 1,
+  "description": "Vocabulary metadata merge contract shared by the web (importLibrary) and Android (BackupManager.importBackup) clients. 'local' is the stored card, 'incoming' the archive row for the same remoteId. Non-blank wins; if both are non-blank the newer lastModifiedAt wins; blank never clears; the article 'none' never overwrites a real article.",
+  "remoteId": "11111111-1111-4111-8111-111111111111",
+  "germanText": "Haus",
+  "englishTranslation": "house",
+  "cases": [
+    { "name": "newer blank does not clear populated field", "local": { "exampleSentence": "A", "plural": "Häuser", "article": "das", "lastModifiedAt": 1000 }, "incoming": { "exampleSentence": "", "plural": "", "article": "das", "lastModifiedAt": 2000 }, "expect": { "exampleSentence": "A", "plural": "Häuser", "article": "das" } },
+    { "name": "older blank does not clear populated field", "local": { "exampleSentence": "A", "plural": "Häuser", "article": "das", "lastModifiedAt": 2000 }, "incoming": { "exampleSentence": "", "plural": "", "article": "das", "lastModifiedAt": 1000 }, "expect": { "exampleSentence": "A", "plural": "Häuser", "article": "das" } },
+    { "name": "newer populated replaces older populated", "local": { "exampleSentence": "A", "plural": "x", "article": "das", "lastModifiedAt": 1000 }, "incoming": { "exampleSentence": "B", "plural": "y", "article": "das", "lastModifiedAt": 2000 }, "expect": { "exampleSentence": "B", "plural": "y", "article": "das" } },
+    { "name": "older populated does not replace newer populated", "local": { "exampleSentence": "A", "plural": "x", "article": "das", "lastModifiedAt": 2000 }, "incoming": { "exampleSentence": "B", "plural": "y", "article": "das", "lastModifiedAt": 1000 }, "expect": { "exampleSentence": "A", "plural": "x", "article": "das" } },
+    { "name": "older populated fills a blank local field", "local": { "exampleSentence": "", "plural": "", "article": "das", "lastModifiedAt": 2000 }, "incoming": { "exampleSentence": "B", "plural": "y", "article": "das", "lastModifiedAt": 1000 }, "expect": { "exampleSentence": "B", "plural": "y", "article": "das" } },
+    { "name": "newer article none never overwrites a real article", "local": { "exampleSentence": "A", "plural": "", "article": "das", "lastModifiedAt": 1000 }, "incoming": { "exampleSentence": "A", "plural": "", "article": "none", "lastModifiedAt": 2000 }, "expect": { "exampleSentence": "A", "plural": "", "article": "das" } }
+  ]
+}

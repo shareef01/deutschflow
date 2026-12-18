@@ -128,6 +128,8 @@ android {
     sourceSets {
         // MigrationTestHelper reads the exported schemas from the test APK's assets.
         getByName("androidTest").assets.directories += "$projectDir/schemas"
+        // Cross-platform fixtures shared with the web tests (contracts/).
+        getByName("androidTest").assets.directories += "${rootProject.projectDir}/contracts"
     }
 }
 

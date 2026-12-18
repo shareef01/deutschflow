@@ -133,6 +133,11 @@ function str(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
+function realArticle(value: unknown): string {
+  const a = typeof value === "string" ? value : "";
+  return a === "none" ? "" : a;
+}
+
 function num(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -805,9 +810,11 @@ async function applyImport(
         exampleSentence: incomingIsNewer
           ? (str(row.exampleSentence) || existing.exampleSentence)
           : (existing.exampleSentence || str(row.exampleSentence)),
+        // "none" means "not a noun", not a value: it never overwrites a real article
+        // (same rule as Android's VocabularyEntity.mergedWith and repository.ts).
         article: incomingIsNewer
-          ? (str(row.article) || existing.article)
-          : (existing.article || str(row.article)),
+          ? (realArticle(row.article) || existing.article)
+          : (realArticle(existing.article) || realArticle(row.article) || existing.article),
         plural: incomingIsNewer
           ? (str(row.plural) || existing.plural)
           : (existing.plural || str(row.plural)),
