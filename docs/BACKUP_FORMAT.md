@@ -147,7 +147,7 @@ When importing a backup into an existing library, records are merged transaction
      * A card that is due or lapsed (`nextReview <= now || interval == 0`) takes precedence over a card scheduled for the future to prevent burying urgent reviews.
      * If both cards are scheduled for the future, the sooner due date (`smaller nextReview`) wins to ensure earlier reinforcement.
      * If both are due or intervals tie, the conservative ease factor (`smaller easeFactor`) and review count are preserved.
-5. **Metadata merging**. The newer modification timestamp governs updates for a matching UUID. Schedule selection follows study timestamps independently.
+5. **Metadata merging**. The newer modification timestamp decides which side's non-empty value wins for a matching UUID. A blank optional field (example, plural, conjugation, synonyms, antonyms, or an article of `none`) never erases a populated value on either side, on both clients. Importing is a merge, not a mirror: clearing a field on one device does not propagate through an archive, and neither do deletions (§3.1 has no tombstones). This is deliberate. Archives always write blanks, so a blank cannot distinguish "cleared" from "never set", and the additive rule is the safe direction for learning data. Propagating clears would need a versioned explicit-clear marker on both clients and is a product decision. Schedule selection follows study timestamps independently.
 6. **Validation**. V4 requires valid, unique vocabulary UUIDs. V1–3 retain the folded-spelling validation rules of their format. Duplicate transcript IDs, duplicate transcript content and duplicate review-event UUIDs are also rejected.
 
 ### 3.2 Review Event Integrity & Elimination of Fake ID 0
