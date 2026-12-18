@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # Android -> web -> Android file round trip with the real importers/exporters.
-# Needs a booted emulator/device on adb and node deps in web/. Synthetic data and a
-# test-only passphrase; the debug app's private directory is the only thing touched.
-# Usage: tools/roundtrip/run.sh [output-dir]
+# Needs a disposable emulator and node deps in web/. Synthetic data and a test-only
+# passphrase. DESTRUCTIVE on the target (reinstalls the debug app and writes its database),
+# so it needs the guard in tools/lib/adb-guard.sh:
+#   DF_ADB_SERIAL=emulator-5554 DF_DISPOSABLE_AVD=audit_api37 DF_ALLOW_DESTRUCTIVE=1
+# Usage: tools/roundtrip/run.sh [output-dir]   (the directory is emptied first)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="${1:-$(mktemp -d)}"; mkdir -p "$OUT"
-ADB="${ADB:-$HOME/Android/Sdk/platform-tools/adb}"
+. "$ROOT/tools/lib/adb-guard.sh"
+OUT="${1:-$(mktemp -d)}"; rm -rf "$OUT"; mkdir -p "$OUT"
 PKG=com.aus.deutschflow.debug
 T=com.aus.deutschflow.roundtrip.RoundTripAndroidTest
 INSTR=$PKG.test/androidx.test.runner.AndroidJUnitRunner
 cd "$ROOT"
-./gradlew --offline installDebug installDebugAndroidTest --console=plain -q
-instr() { "$ADB" shell am instrument -w -e class "$T#$1" "$INSTR" | tee "$OUT/instr-$1.log" | grep -q "^OK (" ; }
-pull() { "$ADB" exec-out run-as "$PKG" cat "files/roundtrip/$1" >"$OUT/$1"; [ -s "$OUT/$1" ] || { echo "missing or empty: $1 (was the phase skipped?)" >&2; exit 1; }; }
-push() { "$ADB" shell "run-as $PKG sh -c 'mkdir -p files/roundtrip && cat > files/roundtrip/$1'" <"$OUT/$1"; }
+df_guard_target "$PKG" "$PKG.test"
+./gradlew --offline assembleDebug assembleDebugAndroidTest --console=plain -q
+df_adb install -r app/build/outputs/apk/debug/app-debug.apk
+df_adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+instr() { df_adb shell am instrument -w -e class "$T#$1" "$INSTR" >"$OUT/instr-$1.log" 2>&1 || true; df_assert_ok "$OUT/instr-$1.log" 1; }
+pull() { df_adb exec-out run-as "$PKG" cat "files/roundtrip/$1" >"$OUT/$1"; [ -s "$OUT/$1" ] || { echo "missing or empty: $1 (was the phase skipped?)" >&2; exit 1; }; }
+push() { df_adb shell "run-as $PKG sh -c 'mkdir -p files/roundtrip && cat > files/roundtrip/$1'" <"$OUT/$1"; }
 
 echo "1/6 Android exports (real BackupManager)"; instr phaseExport
 pull android-seed.json; pull android-seed.enc.json

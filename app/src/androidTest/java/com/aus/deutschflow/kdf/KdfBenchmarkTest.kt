@@ -17,7 +17,9 @@ import javax.crypto.spec.PBEKeySpec
  * iterations, 15 derivations each after a discarded warm-up, and reports p50/p95/max
  * in milliseconds. No learner data, no network.
  *
- * Run on a PHYSICAL phone (an emulator result is a proxy only):
+ * Run on a PHYSICAL phone (an emulator result is a proxy only). With more than one device
+ * attached, Gradle installs on ALL of them and removes the debug app afterwards, so set
+ * ANDROID_SERIAL=<the one phone> first (or disconnect the others):
  *   ./gradlew connectedDebugAndroidTest \
  *     -Pandroid.testInstrumentationRunnerArguments.class=com.aus.deutschflow.kdf.KdfBenchmarkTest \
  *     -Pandroid.testInstrumentationRunnerArguments.kdfBenchmark=true
