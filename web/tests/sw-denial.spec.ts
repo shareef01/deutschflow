@@ -77,7 +77,11 @@ test("a refusal whose confirming probe fails is treated conservatively: protecte
   await context.close();
 });
 
-test("an interrupted probe followed by an immediate offline navigation does not serve the stale shell", async ({ browser }, info) => {
+// Asserts the END STATE only: after the network vanishes while the confirming probe is outstanding, the
+// protected shell is purged (eventually, within the poll timeout) and learner data is kept. It does NOT
+// assert that a second protected navigation attempted inside the purge window is refused; that window
+// (probe delay) is a documented residual limit for private use, see docs/audits/FINAL_MERGE_GATE.md.
+test("a probe interrupted by loss of the network still ends with the protected shell purged and learner data kept", async ({ browser }, info) => {
   const { context, page } = await warm(browser, info);
   proxy.script("/study", "login", { delayMs: 800, then: "drop" }, "dropAll");
   const nav = page.goto(`${proxy.origin}/study`).catch(() => {});
