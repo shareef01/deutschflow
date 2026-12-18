@@ -12,8 +12,9 @@ import { TestServer } from "./helpers/next-server";
 // stop() take the server from another that was mid-test.
 let server: TestServer;
 test.describe.configure({ mode: "serial" });
-test.beforeAll(async (_fixtures, testInfo) => {
-  server = new TestServer(process.cwd(), 3310 + testInfo.parallelIndex);
+test.beforeAll(async () => {
+  // Playwright exports the worker slot to the worker process.
+  server = new TestServer(process.cwd(), 3310 + Number(process.env.TEST_PARALLEL_INDEX ?? 0));
   await server.start();
 });
 test.afterAll(() => server.stop());
