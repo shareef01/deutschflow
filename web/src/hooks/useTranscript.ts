@@ -111,7 +111,12 @@ export function useTranscript() {
 
   const errorState = recognizerState.errorState ?? state.aiError;
 
-  const handleUtterance = useCallback(async (text: string) => {
+  /**
+   * Resolves true only when this utterance produced an analysis that is now on
+   * screen. A failure, a cancellation or a newer utterance supersedes it resolves
+   * false, which is what lets typed input keep the learner's draft (NF-004).
+   */
+  const handleUtterance = useCallback(async (text: string): Promise<boolean> => {
     const token = ++utteranceToken.current;
     // Supersedes the previous request *and* holds the one this utterance may be
     // cancelled by: leaving the screen aborts it, so the answer cannot arrive after
@@ -134,8 +139,9 @@ export function useTranscript() {
       }
     }
 
-    if (token !== utteranceToken.current) return;
+    if (token !== utteranceToken.current) return false;
     setState((prev) => ({ ...prev, isTranslating: true }));
+    let succeeded = false;
     try {
       const apiKey = (await getApiKey(db)) ?? "";
       const result = await vocabularyProcessor.processText(
@@ -144,7 +150,7 @@ export function useTranscript() {
         await getCefrLevel(db),
         controller.signal
       );
-      if (token !== utteranceToken.current || controller.signal.aborted) return;
+      if (token !== utteranceToken.current || controller.signal.aborted) return false;
       let storageFailed = transcriptId === null;
       if (result.kind === "success" && transcriptId !== null) {
         try {
@@ -155,7 +161,8 @@ export function useTranscript() {
           storageFailed = true;
         }
       }
-      if (token !== utteranceToken.current) return;
+      if (token !== utteranceToken.current) return false;
+      succeeded = result.kind === "success";
       setState((prev) => {
         if (result.kind === "success") {
           return {
@@ -173,7 +180,7 @@ export function useTranscript() {
       // The AI layer converts its own fetch failures into results, but a throw
       // from the vault reading the key bypassed every error surface on the way
       // down. Recoverable by re-entering the key, which is what the message asks.
-      if (token !== utteranceToken.current) return;
+      if (token !== utteranceToken.current) return false;
       setState((prev) => ({
         ...prev,
         translation: "",
@@ -189,6 +196,7 @@ export function useTranscript() {
         setState((prev) => ({ ...prev, isTranslating: false }));
       }
     }
+    return succeeded && token === utteranceToken.current;
   }, []);
 
   useEffect(() => {
@@ -223,9 +231,9 @@ export function useTranscript() {
    * no way in at all.
    */
   const submitTypedText = useCallback(
-    (text: string) => {
+    (text: string): Promise<boolean> => {
       const trimmed = text.trim();
-      if (trimmed) void handleUtterance(trimmed);
+      return trimmed ? handleUtterance(trimmed) : Promise.resolve(false);
     },
     [handleUtterance]
   );

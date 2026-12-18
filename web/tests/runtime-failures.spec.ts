@@ -47,7 +47,7 @@ test("a rejected credential is reported, not retried, and the input survives", a
   expect(errors).toEqual([]);
 });
 
-test("a network failure is reported and a later attempt succeeds", async ({ page }) => {
+test("NF-004: a failed translation keeps the typed sentence; retry needs no retyping; success clears it", async ({ page }) => {
   let fail = true;
   await page.route("https://api.groq.com/**", async (route) => {
     if (fail) return route.abort("failed");
@@ -55,13 +55,47 @@ test("a network failure is reported and a later attempt succeeds", async ({ page
   });
   await configure(page);
   await translate(page);
-  await expect(page.getByText("Good morning", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/failed|network|try again|couldn/i).first()).toBeVisible({ timeout: 15_000 });
+  const input = page.getByLabel("Type a German sentence", { exact: true });
+  await expect(input).toHaveValue("Guten Morgen");
+  await expect(page.getByRole("button", { name: "Translate", exact: true })).toBeEnabled();
   fail = false;
-  // The typed box is cleared after a submit, so the learner types again.
-  await page.getByLabel("Type a German sentence", { exact: true }).fill("Guten Morgen");
   await page.getByRole("button", { name: "Translate", exact: true }).click();
   await expect(page.getByText("Good morning", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("");
+});
+
+for (const [name, status, body] of [
+  ["rate limit (429)", 429, '{"error":{"message":"slow down"}}'],
+  ["rejected key (401)", 401, '{"error":{"message":"bad key"}}'],
+  ["malformed model output", 200, JSON.stringify({ choices: [{ message: { content: "not json at all" }, finish_reason: "stop" }] })],
+  ["truncated model output", 200, JSON.stringify({ choices: [{ message: { content: '{"translation":"Gut' }, finish_reason: "length" }] })],
+] as const) {
+  test(`NF-004: the typed sentence survives ${name}`, async ({ page }) => {
+    await page.route("https://api.groq.com/**", (route) =>
+      route.fulfill({ status, contentType: "application/json", body, headers: status === 429 ? { "Retry-After": "1" } : {} }));
+    await configure(page);
+    await translate(page);
+    await expect(page.getByLabel("Type a German sentence", { exact: true })).toHaveValue("Guten Morgen", { timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Translate", exact: true })).toBeEnabled();
+  });
+}
+
+test("NF-004: a slow answer keeps the field locked, and a cancelled request does not clear the draft", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("https://api.groq.com/**", async (route) => {
+    await gate;
+    await route.fulfill({ contentType: "application/json", body: okBody });
+  });
+  await configure(page);
+  await translate(page);
+  const input = page.getByLabel("Type a German sentence", { exact: true });
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveValue("Guten Morgen");
+  release();
+  await expect(page.getByText("Good morning", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("");
 });
 
 test("the app still boots and navigates when every cache write fails", async ({ page }) => {

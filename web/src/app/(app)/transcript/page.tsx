@@ -70,6 +70,17 @@ export default function TranscriptPage() {
   const [inputMode, setInputMode] = useState<InputMode>("speak");
   const [typedText, setTypedText] = useState("");
   const typedInput = useRef<HTMLInputElement | null>(null);
+  /**
+   * Keeps the typed sentence until it has been translated (NF-004). Clearing on
+   * submit lost the learner's only copy when the request failed. The field is
+   * disabled while busy, and the functional update still refuses to clear text
+   * that has changed since submission.
+   */
+  const submitTyped = useCallback((text: string) => {
+    void submitTypedText(text).then((ok) => {
+      if (ok) setTypedText((current) => (current === text ? "" : current));
+    });
+  }, [submitTypedText]);
   const focusExample = useRef(false);
   const attachTypedInput = useCallback((input: HTMLInputElement | null) => {
     typedInput.current = input;
@@ -166,7 +177,7 @@ export default function TranscriptPage() {
             ) : (
               <div>
                 {!speechSupported && <p className="text-body-medium text-on-surface-variant">{t("speech.unavailableBody")}</p>}
-                <TypedInput text={typedText} onChange={setTypedText} onSubmit={submitTypedText} isBusy={isBusy} inputRef={attachTypedInput} t={t} />
+                <TypedInput text={typedText} onChange={setTypedText} onSubmit={submitTyped} isBusy={isBusy} inputRef={attachTypedInput} t={t} />
               </div>
             )}
           </section>
@@ -319,7 +330,7 @@ export default function TranscriptPage() {
             onClick={state.isListening ? stopListening : () => void startListening()}
           />
         ) : (
-          <TypedInput text={typedText} onChange={setTypedText} onSubmit={submitTypedText} isBusy={isBusy} t={t} />
+          <TypedInput text={typedText} onChange={setTypedText} onSubmit={submitTyped} isBusy={isBusy} t={t} />
         )}
 
         {(state.isListening || isBusy) && (
@@ -510,8 +521,8 @@ function TypedInput({
 }) {
   const submit = () => {
     if (!text.trim() || isBusy) return;
+    // The draft is cleared by the parent only after the analysis succeeds.
     onSubmit(text);
-    onChange("");
   };
 
   return (
