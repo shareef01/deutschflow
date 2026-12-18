@@ -6,6 +6,8 @@ Checks:
 2. Web i18n dictionary parity (en vs de in web/src/lib/i18n.ts)
 3. Repository cleanliness (no stray build artifacts, debug dumps, or temporary files)
 4. Design token parity and WCAG contrast (via palette_parity.py and contrast.py)
+5. Version claims: documented Room/Dexie/backup versions against the source constants,
+   and web/Android backup-format parity. This is a consistency check, not a security audit.
 
 Usage from repository root:
     python tools/audit_repo.py
@@ -187,6 +189,41 @@ def audit_design_parity():
     return passed
 
 
+def audit_version_claims():
+    """Documented schema/backup versions must match the authoritative constants."""
+    print("== 5. Documented version claims vs source constants ==")
+    passed = True
+
+    def read(rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    room = int(re.search(r"const val DATABASE_VERSION = (\d+)", read("app/src/main/java/com/aus/deutschflow/data/local/AppDatabase.kt")).group(1))
+    dexie = max(int(m) for m in re.findall(r"this\.version\((\d+)\)", read("web/src/lib/db/schema.ts")))
+    web_backup = int(re.search(r"export const BACKUP_VERSION = (\d+)", read("web/src/lib/db/backup.ts")).group(1))
+    android_backup = int(re.search(r"const val CURRENT_BACKUP_VERSION = (\d+)", read("app/src/main/java/com/aus/deutschflow/data/local/backup/BackupModels.kt")).group(1))
+    if web_backup != android_backup:
+        print(f"  FAIL: backup version differs (web {web_backup}, Android {android_backup})")
+        passed = False
+    claims = [
+        ("README.md", r"Room v(\d+)", room, "Room"),
+        ("README.md", r"Dexie v(\d+)", dexie, "Dexie"),
+        ("docs/portfolio-case-study.md", r"Room \(SQLite\) at schema version (\d+)", room, "Room"),
+        ("docs/portfolio-case-study.md", r"Dexie, at schema version (\d+)", dexie, "Dexie"),
+        ("README.md", r"one v(\d+) backup format", web_backup, "backup"),
+    ]
+    for rel, pattern, actual, label in claims:
+        m = re.search(pattern, read(rel))
+        if not m:
+            print(f"  FAIL: {rel} no longer contains the {label} version claim /{pattern}/ (update this check or the doc)")
+            passed = False
+        elif int(m.group(1)) != actual:
+            print(f"  FAIL: {rel} says {label} {m.group(1)}, source says {actual}")
+            passed = False
+    if passed:
+        print(f"  OK: Room {room}, Dexie {dexie}, backup v{web_backup} match documentation.")
+    return passed
+
+
 def main():
     print("Running DeutschFlow Repository Audit...")
     results = [
@@ -194,6 +231,7 @@ def main():
         audit_web_i18n(),
         audit_repository_cleanliness(),
         audit_design_parity(),
+        audit_version_claims(),
     ]
 
     print("\n========================================")

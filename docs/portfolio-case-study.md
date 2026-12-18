@@ -55,8 +55,8 @@ The UI is deliberately not pixel-identical. Android follows Material conventions
 
 ## 5. Local-first persistence
 
-- **Android** uses Room (SQLite) at schema version 18. Each version step has an explicit migration, walked on a device in CI. Learning data is excluded from Android cloud backup and device transfer.
-- **Web** uses IndexedDB through Dexie, at schema version 9.
+- **Android** uses Room (SQLite) at schema version 22. Each version step has an explicit migration, walked on a device in CI. Learning data is excluded from Android cloud backup and device transfer.
+- **Web** uses IndexedDB through Dexie, at schema version 12.
 
 Browser storage can be evicted: Safari can drop a non-installed site's data after a week of non-use, and Chrome can drop it under storage pressure. Data on a phone is lost with the phone. Both clients therefore export the whole library as plain JSON or as a passphrase-encrypted envelope. The web app also requests persistent storage, shows whether it was granted, and reminds the learner when a sizeable library has no recent backup.
 
