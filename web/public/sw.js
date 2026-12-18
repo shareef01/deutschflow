@@ -35,6 +35,11 @@ const STATIC_ASSETS = [
 
 const APP_SHELL = [...APP_SHELL_ROUTES, ...STATIC_ASSETS];
 
+/** Hashed build assets (same origin, under /_next/static) that a page's HTML refers to. */
+function staticAssetsIn(html) {
+  return html.match(/\/_next\/static\/[A-Za-z0-9_\-./%~@]+\.(?:js|css|woff2?)/g) || [];
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -43,14 +48,33 @@ self.addEventListener("install", (event) => {
         // Precaches assets individually. Shell routes may be behind the auth gate
         // during installation; an unauthenticated user redirects to /login.
         // Handled gracefully so the service worker installs reliably.
+        const assets = new Set();
         await Promise.allSettled(
           APP_SHELL.map(async (url) => {
             try {
               const response = await fetch(url);
               if (!response.ok || response.redirected) return;
+              // A route's own scripts are named in its HTML. Without them cached, a
+              // route first opened online before this worker controlled the page
+              // started offline into the error screen, because its chunks had never
+              // passed through the fetch handler below.
+              if ((response.headers.get("content-type") || "").includes("text/html")) {
+                for (const asset of staticAssetsIn(await response.clone().text())) assets.add(asset);
+              }
               await cache.put(url, response);
             } catch {
               // Ignore network failures for non-essential precache assets during install
+            }
+          })
+        );
+        await Promise.allSettled(
+          [...assets].map(async (url) => {
+            try {
+              if (await cache.match(url)) return;
+              const response = await fetch(url);
+              if (response.ok && !response.redirected) await cache.put(url, response);
+            } catch {
+              // A missing optional asset must not fail the install.
             }
           })
         );

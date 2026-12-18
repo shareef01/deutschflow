@@ -29,6 +29,25 @@ const archive = {
   transcripts: [], userStats: [], activityLog: [], reviewEvents: [], roleplayMessages: [],
 };
 
+test("every route's scripts are cached by install, not only those loaded under worker control", async ({ browser }) => {
+  const context = await browser.newContext({ storageState: STORAGE_STATE });
+  const page = await context.newPage();
+  // Only /transcript is ever opened. Whether /vocabulary's own scripts are cached must
+  // not depend on the worker already controlling a page that loaded them.
+  await page.goto(`${server.origin}/transcript`);
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith("deutschflow-"))), { timeout: 20_000 }).toBe(true);
+  const missing = await expect.poll(async () => page.evaluate(async () => {
+    const html = await (await fetch("/vocabulary", { cache: "no-store" })).text();
+    const urls = [...new Set(html.match(/\/_next\/static\/[A-Za-z0-9_\-./%~@]+\.js/g) ?? [])];
+    const cache = await caches.open((await caches.keys()).find((k) => k.startsWith("deutschflow-"))!);
+    const absent: string[] = [];
+    for (const u of urls) if (!(await cache.match(u))) absent.push(u);
+    return { total: urls.length, absent };
+  }), { timeout: 20_000 }).toMatchObject({ absent: [] });
+  void missing;
+  await context.close();
+});
+
 test("the app starts and shows saved data with the server gone", async ({ browser }, testInfo) => {
   const context = await browser.newContext({ storageState: STORAGE_STATE });
   const page = await context.newPage();
