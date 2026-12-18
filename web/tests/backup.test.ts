@@ -411,6 +411,37 @@ describe("exportLibrary / importLibrary", () => {
     expect(stats?.streak).toBe(1);
   });
 
+  it("DF-007 contract: a newer imported blank never clears a populated field (merge, not mirror)", async () => {
+    await saveVocabulary(db, {
+      germanText: "das Haus",
+      englishTranslation: "the house",
+      article: "das",
+      exampleSentence: "Das Haus ist neu.",
+      timestamp: 1_000,
+    });
+    const local = (await db.vocabulary.toArray())[0];
+
+    await importLibrary(db, {
+      format: "deutschflow-library",
+      version: 1,
+      vocabulary: [{
+        germanText: "das Haus",
+        englishTranslation: "the house",
+        remoteId: local.remoteId,
+        article: "das",
+        exampleSentence: "",
+        timestamp: 1_000,
+        lastModifiedAt: Date.now() + 60_000,
+      }],
+      transcripts: [],
+      userStats: [],
+      activityLog: [],
+    });
+
+    expect(await db.vocabulary.count()).toBe(1);
+    expect((await db.vocabulary.toArray())[0].exampleSentence).toBe("Das Haus ist neu.");
+  });
+
   it("keeps newer local vocabulary fields and its SRS schedule when importing an older copy", async () => {
     await saveVocabulary(db, {
       germanText: "das Haus",

@@ -16,9 +16,10 @@ import { withFurthestScheduleOf } from "./repository";
  * — vocabulary, transcripts, XP, streak, the activity heatmap — and the browser is
  * entitled to throw it away. Safari evicts non-installed PWAs after seven days of
  * non-use; Chrome evicts under storage pressure; clearing site data takes it; a new
- * browser or device starts empty. The Android app is backed by Room on the device's
- * own filesystem and can participate in Android OS backup/device transfer; it
- * currently has no equivalent manual export.
+ * browser or device starts empty. The Android app keeps its data in Room on the
+ * device's own filesystem (excluded from OS backup and device transfer) and has its
+ * own manual export/import in Settings that reads and writes this same archive
+ * format (see docs/BACKUP_FORMAT.md).
  *
  * Settings, deliberately, are NOT exported. The only interesting one is the API key
  * ciphertext, and it is undecryptable anywhere but the browser that wrote it — the
