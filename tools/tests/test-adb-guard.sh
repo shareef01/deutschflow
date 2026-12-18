@@ -105,7 +105,19 @@ h() {
   RESULTS="$(sed -n 's/^RESULTS: //p' "$W/stdout" | head -1)"
 }
 mutated()  { grep -qE "^-s [^ ]+ (install|uninstall)( |$)|^-s [^ ]+ shell (am (instrument|start)|run-as)|^-s [^ ]+ exec-out|GRADLE|FAKE npx|FAKE node" "$LOG"; }
-snap()     { ( cd "$1" && find . -printf '%p|%y|%l|%m\n' | LC_ALL=C sort; find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum ) | sha256sum | cut -c1-64; }
+# snap DIR [ex]: fingerprint of names, types, link targets, modes and file content hashes under DIR.
+# With "ex", top-level df-* run directories (created by the harness under test) are left out.
+# A failure to take the snapshot yields "SNAPFAIL" (never a plausible hash), and same() refuses it.
+snap() {
+  [ -d "$1" ] || { echo SNAPFAIL; return 1; }
+  local prune=(); [ "${2:-}" = ex ] && prune=(-path './df-*' -prune -o)
+  local out
+  out="$( cd "$1" && { find . "${prune[@]}" -printf '%p|%y|%l|%m\n' | LC_ALL=C sort; find . "${prune[@]}" -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum; } )" || { echo SNAPFAIL; return 1; }
+  [ -n "$out" ] || { echo SNAPFAIL; return 1; }
+  printf '%s\n' "$out" | sha256sum | cut -c1-64
+}
+# same BEFORE AFTER: true only for two real, equal fingerprints.
+same() { [ -n "$1" ] && [ "$1" != SNAPFAIL ] && [ "$2" != SNAPFAIL ] && [ "$1" = "$2" ]; }
 ok()   { PASS=$((PASS+1)); echo "ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL $1"; sed 's/^/     | /' "$W/stdout" | tail -4; }
 skip() { SKIP=$((SKIP+1)); echo "SKIP $1 ($2)"; }
@@ -115,10 +127,11 @@ run_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d -name 'df-*' | wc -l | tr
 # ----------------------------------------------------------------------------- A. authorisation (upgrade harness)
 authcase() { # name expect(refuse|ok|fail) env...
   local name="$1" expect="$2"; shift 2
-  mksentinel "$W/parentA"; h upgrade "$W/parentA" "$W" "$@"
+  mksentinel "$W/parentA"; local before; before="$(snap "$W/parentA")"
+  h upgrade "$W/parentA" "$W" "$@"
   local good=1
   case "$expect" in
-    refuse) [ $RC -eq 2 ] && ! mutated && [ "$(snap "$W/parentA")" = "$(snap "$W/parentA")" ] && [ "$(run_dirs "$W/parentA")" = 0 ] || good=0;;
+    refuse) [ $RC -eq 2 ] && ! mutated && same "$before" "$(snap "$W/parentA")" && [ "$(run_dirs "$W/parentA")" = 0 ] || good=0;;
     ok) [ $RC -eq 0 ] && grep -q "UPGRADE OK" "$W/stdout" && ! grep -qE "UNTARGETED|INSTALL TASK" "$LOG" || good=0;;
     fail) [ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout" || good=0;;
   esac
@@ -185,8 +198,12 @@ mkdir -p "$W/notgradle"; h upgrade "$W/parentA" "$W" "${GOOD[@]}"   # warm fixtu
 # ----------------------------------------------------------------------------- C. successful runs: new unique results directories, expected files
 for which in upgrade roundtrip; do
   mksentinel "$W/parentB"; b="$(snap "$W/parentB")"
+  b="$(snap "$W/parentB" ex)"
   h $which "$W/parentB" "$W" "${GOOD[@]}"; first="$RESULTS"; rc1=$RC
+  f1="$(snap "$first")"                       # the first run's results, fingerprinted before the second run
   h $which "$W/parentB" "$W" "${GOOD[@]}"; second="$RESULTS"; rc2=$RC
+  same "$f1" "$(snap "$first")" && ok "$which: the first run's results are byte-for-byte unchanged by the second run (names, modes, content hashes)" || bad "$which: first results changed by the second run"
+  same "$b" "$(snap "$W/parentB" ex)" && ok "$which: pre-existing parent contents unchanged apart from the new run directories" || bad "$which: parent contents changed"
   if [ $rc1 -eq 0 ] && [ $rc2 -eq 0 ] && [ -n "$first" ] && [ -n "$second" ] && [ "$first" != "$second" ] && [ -d "$first" ] && [ -d "$second" ]; then ok "$which: two runs succeed with distinct results directories"; else bad "$which: repeated runs (rc $rc1/$rc2, '$first' '$second')"; fi
   case "$first" in "$W/parentB/df-"*) ok "$which: RESULTS is an absolute path inside the parent";; *) bad "$which: RESULTS '$first'";; esac
   [ "$(cat "$W/parentB/precious.txt")" = "keep me" ] && [ "$(cat "$W/parentB/sub/deep.txt")" = deep ] && ok "$which: pre-existing parent files preserved after two runs" || bad "$which: parent files lost"
@@ -208,14 +225,14 @@ for which in upgrade roundtrip; do
 done
 
 # ----------------------------------------------------------------------------- D. stale artifacts cannot give a false pass
-mksentinel "$W/stale"; echo "OK (1 test)" >"$W/stale/seed.log"; echo "OK (1 test)" >"$W/stale/verify.log"
+mksentinel "$W/stale"; echo "OK (1 test)" >"$W/stale/seed.log"; echo "OK (1 test)" >"$W/stale/verify.log"; sb="$(snap "$W/stale" ex)"
 h upgrade "$W/stale" "$W" "${GOOD[@]}" "FAKE_SEED=Process crashed"
-[ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout" && [ "$(cat "$W/stale/seed.log")" = "OK (1 test)" ] && ok "upgrade: stale OK logs in the parent cannot produce a pass (and are left untouched)" || bad "upgrade: stale logs (rc=$RC)"
+[ $RC -ne 0 ] && ! grep -q "UPGRADE OK" "$W/stdout" && same "$sb" "$(snap "$W/stale" ex)" && ok "upgrade: stale OK logs in the parent cannot produce a pass (and are left untouched)" || bad "upgrade: stale logs (rc=$RC)"
 mksentinel "$W/stale2"; for f in android-seed.json android-seed.enc.json web-modified.json web-modified.enc.json android-final.json android-final.enc.json web-seed.json web-seed.enc.json android-after-web.json android-after-web.enc.json instr-phaseExport.log; do echo '{}' >"$W/stale2/$f"; done
-echo "OK (1 test)" >"$W/stale2/instr-phaseExport.log"; b="$(snap "$W/stale2")"
+echo "OK (1 test)" >"$W/stale2/instr-phaseExport.log"; b="$(snap "$W/stale2" ex)"
 h roundtrip "$W/stale2" "$W" "${GOOD[@]}" FAKE_NPX_NOOUT=1
 [ $RC -ne 0 ] && ok "roundtrip: pre-existing artifacts cannot stand in for files the web step never produced (run fails)" || bad "roundtrip: stale artifacts gave a pass"
-[ "$(snap "$W/stale2")" != "" ] && [ -n "$RESULTS" ] && [ ! -e "$RESULTS/web-modified.json" ] && ok "roundtrip: the new directory lacks the web files (nothing was copied from the stale ones)" || bad "roundtrip: results dir content"
+same "$b" "$(snap "$W/stale2" ex)" && [ -n "$RESULTS" ] && [ ! -e "$RESULTS/web-modified.json" ] && ok "roundtrip: stale artifacts left untouched; the new directory lacks the web files (nothing was copied from the stale ones)" || bad "roundtrip: results dir content"
 h roundtrip "$W/stale2" "$W" "${GOOD[@]}" "FAKE_VERIFY=Process crashed"
 [ $RC -ne 0 ] && ok "roundtrip: a crashed instrumentation phase fails the run despite stale OK logs" || bad "roundtrip: crash passed"
 
@@ -268,16 +285,40 @@ h upgrade "$W/parentU" "$W" "${GOOD[@]}" FAKE_SWAP_AFTER_DEVICES=5 FAKE_SWAP_KIN
 # ----------------------------------------------------------------------------- E3. input preflight happens before the first destructive step (validates inputs; does not promise a successful build)
 pre() { # name base cand
   mksentinel "$W/parentU"; : >"$LOG"; rm -f "$STATE"/*
+  local pb fb fc; pb="$(snap "$W/parentU")"; fb="$(snap "$W/base")"; fc="$(snap "$W/cand")"
   ( cd "$W" && env -i PATH="$W/fakebin:/usr/bin:/bin" HOME="$W" ADB="$W/adb" FAKE_LOG="$LOG" FAKE_STATE="$STATE" "${GOOD[@]}" "$ROOT/tools/upgrade/run.sh" "$2" "$3" "$W/parentU" >"$W/stdout" 2>&1 ); RC=$?
-  if [ $RC -eq 2 ] && ! grep -qE 'uninstall|install |instrument|^GRADLE' "$LOG"; then ok "upgrade preflight: $1 -> exit 2 before any uninstall/install/build"; else bad "upgrade preflight: $1 (rc=$RC)"; fi
+  RESULTS="$(sed -n 's/^RESULTS: //p' "$W/stdout" | head -1)"
+  if [ $RC -eq 2 ] && ! grep -qE 'uninstall|install |instrument|^GRADLE' "$LOG" && [ -z "$RESULTS" ] && [ "$(run_dirs "$W/parentU")" = 0 ] \
+     && same "$pb" "$(snap "$W/parentU")" && same "$fb" "$(snap "$W/base")" && same "$fc" "$(snap "$W/cand")"; then
+    ok "upgrade preflight: $1 -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged"
+  else bad "upgrade preflight: $1 (rc=$RC, results='$RESULTS')"; fi
 }
 mkdir -p "$W/nowrapper" "$W/noexec"; : >"$W/noexec/gradlew"; chmod 644 "$W/noexec/gradlew"
 pre "baseline directory missing" "$W/nope" "$W/cand"
 pre "candidate directory missing" "$W/base" "$W/nope"
 pre "baseline without gradlew" "$W/nowrapper" "$W/cand"
 pre "candidate without gradlew" "$W/base" "$W/nowrapper"
+mkdir -p "$W/dirwrapper/gradlew" "$W/dirwrapper2/gradlew"; chmod 755 "$W/dirwrapper/gradlew" "$W/dirwrapper2/gradlew"
+pre "baseline whose gradlew is an executable DIRECTORY" "$W/dirwrapper" "$W/cand"
+pre "candidate whose gradlew is an executable DIRECTORY" "$W/base" "$W/dirwrapper2"
 pre "baseline gradlew not executable" "$W/noexec" "$W/cand"
 pre "candidate gradlew not executable" "$W/base" "$W/noexec"
+
+# ----------------------------------------------------------------------------- E4. negative controls for the preservation assertions themselves
+nc() { # name: the assertion must FAIL (same() false) when a sentinel is damaged
+  local name="$1"; shift
+  mksentinel "$W/nc"; local b a; b="$(snap "$W/nc")"; "$@"; a="$(snap "$W/nc")"
+  if same "$b" "$a"; then bad "negative control: $name was NOT detected"; else ok "negative control: $name is detected by the snapshot comparison"; fi
+}
+nc "modified sentinel content" sh -c 'echo changed >"$1/precious.txt"' _ "$W/nc"
+nc "deleted sentinel" rm -f "$W/nc/precious.txt"
+nc "deleted nested sentinel" rm -f "$W/nc/sub/deep.txt"
+nc "changed permission" chmod 600 "$W/nc/precious.txt"
+nc "emptied directory" sh -c 'rm -rf "$1/sub"' _ "$W/nc"
+nc "added file" touch "$W/nc/extra"
+mksentinel "$W/nc"; mkdir "$W/nc/df-prev"; echo orig >"$W/nc/df-prev/a.log"; fb2="$(snap "$W/nc/df-prev")"; echo overwritten >"$W/nc/df-prev/a.log"
+same "$fb2" "$(snap "$W/nc/df-prev")" && bad "negative control: overwritten previous artifact NOT detected" || ok "negative control: overwriting a previous results artifact is detected"
+same "$(snap "$W/does-not-exist")" "$(snap "$W/does-not-exist")" && bad "negative control: a failed snapshot passed as equal" || ok "negative control: a failed snapshot (missing directory) can never count as preservation"
 
 # ----------------------------------------------------------------------------- F. relative paths, spaces, aliases, default temp dir
 mkdir -p "$W/cwd/rel dir/out dir"

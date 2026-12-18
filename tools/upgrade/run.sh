@@ -21,8 +21,10 @@ PKG=com.aus.deutschflow.debug; RUNNER=$PKG.test/androidx.test.runner.AndroidJUni
 T=com.aus.deutschflow.upgrade.UpgradeDataTest
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 df_guard_target "$PKG" "$PKG.test"
+# Input preflight (read-only): refuse before any results directory is created or the device is touched.
+# It validates the inputs only; it does not promise that the builds will succeed.
+for d in "$BASE" "$CAND"; do [ -d "$d" ] && [ -f "$d/gradlew" ] && [ -x "$d/gradlew" ] || df_die "'$d' is not a Gradle project directory (no executable gradlew file); nothing was changed"; done
 df_make_run_dir "$PARENT" df-upgrade   # after authorisation; always a new directory, so no stale results
-for d in "$BASE" "$CAND"; do [ -d "$d" ] && [ -x "$d/gradlew" ] || df_die "'$d' is not a Gradle project directory (no executable gradlew); nothing was changed"; done
 df_check_target; df_adb uninstall "$PKG.test" >/dev/null 2>&1 || true   # check outside the redirect: a refusal stays visible
 df_check_target; df_adb uninstall "$PKG" >/dev/null 2>&1 || true
 # Build only; install with explicitly targeted adb (Gradle install tasks would pick every device).
