@@ -354,6 +354,11 @@ class TranscriptViewModel @Inject constructor(
 
             when (result) {
                 is AIResult.Success -> {
+                    // An answer means there is no error to show, whatever path cleared (or
+                    // did not clear) the previous one: a stale failure beside a good
+                    // translation told the learner the sentence had failed.
+                    _aiError.value = null
+                    _aiErrorNeedsSettings.value = false
                     _translation.value = result.translation
                     _suggestedWords.value = result.keywords
                     _example.value = result.example

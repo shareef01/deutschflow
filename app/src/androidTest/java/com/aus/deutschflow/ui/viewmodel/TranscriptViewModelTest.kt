@@ -428,4 +428,86 @@ class TranscriptViewModelTest {
             database.vocabularyDao().getAllVocabulary().first().isEmpty()
         )
     }
+
+    /**
+     * Translation requests the test answers by sentence, in the order it chooses
+     * (Round 4, P1). Fake inference only: no key, no network.
+     */
+    private class GatedTranslator(context: Context) : VocabularyProcessor(GroqHelper(context)) {
+        val gates = ConcurrentHashMap<String, CompletableDeferred<AIResult>>()
+        val calls = AtomicInteger(0)
+
+        override suspend fun processText(text: String, apiKey: String, learnerLevel: String?): AIResult {
+            calls.incrementAndGet()
+            return gates.getOrPut(text) { CompletableDeferred() }.await()
+        }
+
+        fun answer(text: String, translation: String) {
+            gates.getOrPut(text) { CompletableDeferred() }.complete(AIResult.Success(translation, listOf("k"), "ex", emptyList()))
+        }
+
+        fun fail(text: String, message: String) {
+            gates.getOrPut(text) { CompletableDeferred() }.complete(AIResult.Failure(message))
+        }
+    }
+
+    @Test
+    fun aLateAnswerToASupersededUtteranceNeitherShowsNorPersists() = runBlocking {
+        val translator = GatedTranslator(context)
+        val vm = viewModelWith(translator)
+        val first = async(start = CoroutineStart.UNDISPATCHED) { vm.handleUtterance("erster Satz") }
+        val second = async(start = CoroutineStart.UNDISPATCHED) { vm.handleUtterance("zweiter Satz") }
+        assertTrue(awaitCondition { translator.calls.get() == 2 })
+
+        translator.answer("zweiter Satz", "second sentence")
+        second.await()
+        translator.answer("erster Satz", "first sentence")   // out of order, late
+        first.await()
+
+        assertEquals("second sentence", vm.translation.first())
+        assertFalse("the superseded request must not leave the spinner on", vm.isBusy.first())
+        val rows = database.transcriptDao().getAllTranscriptsList().associateBy { it.fullText }
+        assertEquals("both sentences are filed exactly once", 2, rows.size)
+        assertEquals("second sentence", rows.getValue("zweiter Satz").translation)
+        assertEquals("the obsolete answer must not be persisted", "", rows.getValue("erster Satz").translation)
+    }
+
+    @Test
+    fun aFailedTranslationThenARetryRecoversWithoutDuplicatingTheFailedRow() = runBlocking {
+        val translator = GatedTranslator(context)
+        val vm = viewModelWith(translator)
+        translator.fail("Guten Morgen", "Could not reach Groq")
+        vm.handleUtterance("Guten Morgen")
+        assertEquals("", vm.translation.first())
+        assertEquals("Could not reach Groq", vm.aiError.first())
+        assertFalse(vm.isBusy.first())
+
+        // The retry is a new submission of the same sentence; the screen kept the draft.
+        translator.gates.clear()
+        translator.answer("Guten Morgen", "Good morning")
+        vm.handleUtterance("Guten Morgen")
+        assertEquals("Good morning", vm.translation.first())
+        assertNull("a success clears the earlier error", vm.aiError.first())
+        val rows = database.transcriptDao().getAllTranscriptsList()
+        // The failed attempt stays filed (the transcription is kept, as on web); the retry adds its own.
+        assertEquals(2, rows.size)
+        assertEquals(1, rows.count { it.translation == "Good morning" })
+    }
+
+    @Test
+    fun cancellingAnInFlightTranslationLeavesNoSpinnerAndNoResult() = runBlocking {
+        val translator = GatedTranslator(context)
+        val vm = viewModelWith(translator)
+        val job = async(start = CoroutineStart.UNDISPATCHED) { vm.handleUtterance("Guten Abend") }
+        assertTrue(awaitCondition { translator.calls.get() == 1 })
+        withTimeout(5_000) { vm.isBusy.first { it } }
+        job.cancel()
+        runCatching { job.await() }
+        withTimeout(5_000) { vm.isBusy.first { !it } }
+        assertEquals("", vm.translation.first())
+        assertNull(vm.aiError.first())
+        translator.answer("Guten Abend", "Good evening") // the late answer has nowhere to go
+        assertEquals("", vm.translation.first())
+        assertEquals("", database.transcriptDao().getAllTranscriptsList().single().translation)
+    }
 }
