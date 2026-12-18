@@ -11,10 +11,12 @@ import http from "node:http";
  *   "login"          answer 307 -> /login (what the auth gate does for a bad session)
  *   "redirect:/x"    answer 307 -> /x
  *   "drop"           destroy the connection (the request fails in the page / worker)
+ *   "dropAll"        like "drop", and stays in force for every later request to the path (browsers
+ *                    retry a reset request a engine-dependent number of times; Firefox 9+)
  *   {delayMs, then}  wait, then do `then`
  * `offline = true` destroys every connection, whatever the rules say.
  */
-type Action = "pass" | "login" | "drop" | `redirect:${string}` | { delayMs: number; then: Action };
+type Action = "pass" | "login" | "drop" | "dropAll" | `redirect:${string}` | { delayMs: number; then: Action };
 
 export class FaultProxy {
   private server: http.Server | null = null;
@@ -53,13 +55,13 @@ export class FaultProxy {
     if (this.offline) { req.socket.destroy(); return; }
     let action: Action = "pass";
     const queue = background ? undefined : this.rules.get(path);
-    if (queue && queue.length) action = queue.shift()!;
+    if (queue && queue.length) action = queue[0] === "dropAll" ? "dropAll" : queue.shift()!;
     while (typeof action === "object") {
       const delayed: { delayMs: number; then: Action } = action;
       await new Promise((r) => setTimeout(r, delayed.delayMs));
       action = delayed.then;
     }
-    if (action === "drop") { req.socket.destroy(); return; }
+    if (action === "drop" || action === "dropAll") { req.socket.destroy(); return; }
     if (action === "login" || action.startsWith("redirect:")) {
       res.writeHead(307, { Location: action === "login" ? "/login" : action.slice("redirect:".length), "Cache-Control": "no-store" });
       res.end();

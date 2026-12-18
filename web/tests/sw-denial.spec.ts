@@ -63,10 +63,10 @@ const dataKept = (page: Page) => page.evaluate(() => new Promise<string | null>(
 
 test("a refusal whose confirming probe fails is treated conservatively: protected shell purged, then offline serves nothing", async ({ browser }, info) => {
   const { context, page } = await warm(browser, info);
-  // Navigation refused; the worker's probe of the same URL fails. Eight drops: a browser retries
-  // a reset idempotent request (observed: more than once), and a retry that succeeded would be a
-  // different scenario - a probe that worked.
-  proxy.script("/vocabulary", "login", ...Array<"drop">(8).fill("drop"));
+  // Navigation refused; the worker's probe of the same URL fails. "dropAll": browsers retry a reset
+  // idempotent request (Firefox: nine times), and a retry that succeeded would be a different
+  // scenario - a probe that worked.
+  proxy.script("/vocabulary", "login", "dropAll");
   await page.goto(`${proxy.origin}/vocabulary`).catch(() => {});
   await expect.poll(() => cachedProtected(page), { timeout: 20_000 }).toEqual([]);
   proxy.offline = true;                                // immediately offline: nothing private is available
@@ -79,7 +79,7 @@ test("a refusal whose confirming probe fails is treated conservatively: protecte
 
 test("an interrupted probe followed by an immediate offline navigation does not serve the stale shell", async ({ browser }, info) => {
   const { context, page } = await warm(browser, info);
-  proxy.script("/study", "login", { delayMs: 800, then: "drop" }, ...Array<"drop">(8).fill("drop"));
+  proxy.script("/study", "login", { delayMs: 800, then: "drop" }, "dropAll");
   const nav = page.goto(`${proxy.origin}/study`).catch(() => {});
   await expect.poll(() => proxy.hits("/study")).toBeGreaterThanOrEqual(1);
   proxy.offline = true;                                // the network disappears while the probe is outstanding
