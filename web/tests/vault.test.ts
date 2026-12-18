@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "fake-indexeddb/auto";
 import {
   decryptApiKey,
@@ -87,6 +87,42 @@ describe("vault — KeystoreCipher port", () => {
 
   it("never falls back to plaintext if encryption fails", async () => {
     expect(await encryptApiKey("")).toBeNull();
+  });
+
+  describe("DF-004: concurrent-recovery branch always settles", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("rejects (does not hang) when the add loses a race but the winner key is gone", async () => {
+      // Seed a key so store.add() hits a ConstraintError, while every read
+      // reports "no key" — as if another tab deleted it between the two steps.
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open("deutschflow-vault", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("keys");
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      const seeded = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("keys", "readwrite");
+        tx.objectStore("keys").put(seeded, "deutschflow.api-key");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+
+      const realGet = IDBObjectStore.prototype.get;
+      vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (this: IDBObjectStore, q: IDBValidKey | IDBKeyRange) {
+        const req = realGet.call(this, q);
+        Object.defineProperty(req, "result", { get: () => undefined, set: () => {}, configurable: true });
+        return req;
+      });
+
+      const outcome = await Promise.race([
+        getOrCreateKey().then(() => "resolved", () => "rejected"),
+        new Promise<string>((r) => setTimeout(() => r("hung"), 1500)),
+      ]);
+      expect(outcome).toBe("rejected");
+    });
   });
 });
 

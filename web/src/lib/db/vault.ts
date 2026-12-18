@@ -133,10 +133,13 @@ export async function getOrCreateKey(): Promise<CryptoKey> {
             // Another tab won. Read the winning key.
             readKeyFromVault()
               .then((winner) => {
-                if (winner && !resolved) {
-                  resolved = true;
-                  resolve(winner);
-                }
+                if (resolved) return;
+                resolved = true;
+                // The key that beat us can be gone again (device erase in
+                // another tab). Settle with an error instead of hanging; the
+                // memoized promise is cleared below so a later call retries.
+                if (winner) resolve(winner);
+                else reject(new Error("Vault key disappeared during concurrent creation"));
               })
               .catch((e) => {
                 if (!resolved) {
