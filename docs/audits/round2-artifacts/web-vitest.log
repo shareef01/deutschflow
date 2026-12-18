@@ -1,0 +1,16 @@
+
+> deutschflow-pwa@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.1 ~/Development/Projects/Active/deutschflow/web
+
+
+ Test Files  45 passed (45)
+      Tests  645 passed (645)
+   Start at  09:05:43
+   Duration  6.02s (tests 65%, transform 18%, setup 8%, import 7%, worker 1%)
+
+    Isolate  45 workers spawned · ~195ms startup each (spawn + environment, per file)
+             at least ~390ms faster with isolate: false — reuses workers across files instead of one per file
+

@@ -1,0 +1,251 @@
+[WebServer] [deutschflow] SITE_PASSWORD is 15 characters. The login throttle still allows about 2,880 guesses a day per caller, so use at least 16 random characters (or a long passphrase).
+
+
+Running 134 tests using 8 workers
+
+[1/134] [chromium] › tests/lifecycle-regressions.spec.ts:12:3 › transcript: late permission does not acquire the microphone after departure
+[2/134] [chromium] › tests/learning-flows.spec.ts:13:1 › the transcript example prefills and focuses the typed input
+[3/134] [chromium] › tests/compatibility.spec.ts:4:1 › authenticated app shell loads and navigation works
+[4/134] [chromium] › tests/logout-flow.spec.ts:11:1 › logout rejects replay of the copied session while another session stays valid
+[5/134] [chromium] › tests/scroll-regions.spec.ts:33:3 › a long library scrolls with the wheel at 1440px
+[6/134] [chromium] › tests/accessibility.spec.ts:15:5 › Automated Accessibility Audits (axe-core) › route /transcript has no detectable a11y violations
+[7/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 320px
+[8/134] [chromium] › tests/roleplay-scroll.spec.ts:55:1 › a reader parked at the bottom keeps following the conversation
+[9/134] [chromium] › tests/logout-flow.spec.ts:29:1 › device erase removes a write racing from a second tab
+[10/134] [chromium] › tests/learning-flows.spec.ts:22:1 › typed translation stays visible, saves its source, and passes CEFR to word details
+[11/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 320px
+[12/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 320px
+[13/134] [chromium] › tests/lifecycle-regressions.spec.ts:12:3 › transcript-type: late permission does not acquire the microphone after departure
+[14/134] [chromium] › tests/accessibility.spec.ts:15:5 › Automated Accessibility Audits (axe-core) › route /history has no detectable a11y violations
+[15/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 320px
+[16/134] [chromium] › tests/roleplay-scroll.spec.ts:84:1 › a reader re-reading earlier turns keeps their place, and can jump back
+[17/134] [chromium] › tests/smoke.spec.ts:28:3 › route /transcript loads
+[18/134] [chromium] › tests/scroll-regions.spec.ts:33:3 › a long library scrolls with the wheel at 390px
+[19/134] [chromium] › tests/logout-flow.spec.ts:92:3 › Real-Browser Logout & Session Privacy Flow › failed logout preserves caches and sessions; successful logout purges caches and terminates all tabs
+[20/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 320px
+[21/134] [chromium] › tests/lifecycle-regressions.spec.ts:12:3 › repetition: late permission does not acquire the microphone after departure
+[22/134] [chromium] › tests/smoke.spec.ts:28:3 › route /history loads
+[23/134] [chromium] › tests/accessibility.spec.ts:15:5 › Automated Accessibility Audits (axe-core) › route /vocabulary has no detectable a11y violations
+[24/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 320px
+[25/134] [chromium] › tests/smoke.spec.ts:28:3 › route /vocabulary loads
+[26/134] [chromium] › tests/learning-flows.spec.ts:56:1 › roleplay respects autoplay for both opening and continuation
+[27/134] [chromium] › tests/lifecycle-regressions.spec.ts:12:3 › roleplay: late permission does not acquire the microphone after departure
+[28/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 360px
+[29/134] [chromium] › tests/smoke.spec.ts:28:3 › route /study loads
+[30/134] [chromium] › tests/roleplay-scroll.spec.ts:113:1 › interim transcription does not move the conversation
+[31/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 360px
+[32/134] [chromium] › tests/smoke.spec.ts:28:3 › route /practice loads
+[33/134] [chromium] › tests/accessibility.spec.ts:15:5 › Automated Accessibility Audits (axe-core) › route /study has no detectable a11y violations
+[34/134] [chromium] › tests/scroll-regions.spec.ts:49:1 › the desktop word details stay in view for a word far down the list
+[35/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 360px
+[36/134] [chromium] › tests/smoke.spec.ts:46:3 › the access gate › sends an unauthenticated visitor to the login page
+[37/134] [chromium] › tests/speech-fallback.spec.ts:16:3 › Web Speech API Fallback › Practice page displays fallback message and enables typed roleplay when Speech API is missing
+[38/134] [chromium] › tests/lifecycle-regressions.spec.ts:66:1 › hidden roleplay makes no request; activation opens exactly once
+[39/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 360px
+[40/134] [chromium] › tests/smoke.spec.ts:55:3 › the access gate › refuses a forged cookie
+[41/134] [chromium] › tests/smoke.spec.ts:66:3 › the access gate › accepts the configured password through the HTTP login endpoint
+[42/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 360px
+[43/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 360px
+[44/134] [chromium] › tests/accessibility.spec.ts:15:5 › Automated Accessibility Audits (axe-core) › route /practice has no detectable a11y violations
+[45/134] [chromium] › tests/study-gate.spec.ts:26:1 › grades are inert until the answer is revealed
+[46/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › transcript at mobile-360
+[47/134] [chromium] › tests/smoke.spec.ts:75:3 › the access gate › returns HTTP 429 with Retry-After instead of sleeping a throttled request
+[48/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 390px
+[49/134] [chromium] › tests/smoke.spec.ts:91:1 › bottom bar below 768px, rail at and above 768px
+[50/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 390px
+[51/134] [chromium] › tests/smoke.spec.ts:114:1 › navigation reaches all five tabs
+[52/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 390px
+[53/134] [chromium] › tests/lifecycle-regressions.spec.ts:87:1 › a failed roleplay read preserves saved chat and Retry restores it
+[54/134] [chromium] › tests/accessibility.spec.ts:15:5 › Automated Accessibility Audits (axe-core) › route /settings has no detectable a11y violations
+[55/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › history at mobile-360
+[56/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 390px
+[57/134] [chromium] › tests/study-gate.spec.ts:42:1 › a grading shortcut does nothing before the reveal
+[58/134] [chromium] › tests/smoke.spec.ts:128:1 › offline boot after one online visit
+[59/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 390px
+[60/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 390px
+[61/134] [chromium] › tests/smoke.spec.ts:143:1 › language switch flips the UI to German
+[62/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 768px
+[63/134] [chromium] › tests/accessibility.spec.ts:28:3 › Interactive Accessibility Semantics › Study tabs support roving keyboard navigation and tab semantics
+[64/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › vocabulary at mobile-360
+[65/134] [chromium] › tests/smoke.spec.ts:155:1 › saving an API key reports in the current language
+[66/134] [chromium] › tests/study-gate.spec.ts:56:1 › Space reveals the card without grading it
+[67/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 768px
+[68/134] [chromium] › tests/accessibility.spec.ts:50:3 › Interactive Accessibility Semantics › Practice tabs support roving keyboard navigation
+[69/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 768px
+[70/134] [chromium] › tests/accessibility.spec.ts:64:3 › Interactive Accessibility Semantics › Primary navigation elements are real links with href and aria-current='page'
+[71/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 768px
+[72/134] [chromium] › tests/smoke.spec.ts:173:5 › the theme follows the system › prefers-color-scheme: light paints its own ground
+[73/134] [chromium] › tests/accessibility.spec.ts:82:3 › Interactive Accessibility Semantics › Settings uses native radio inputs inside fieldset
+[74/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › study at mobile-360
+[75/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 768px
+[76/134] [chromium] › tests/smoke.spec.ts:173:5 › the theme follows the system › prefers-color-scheme: dark paints its own ground
+[77/134] [chromium] › tests/accessibility.spec.ts:89:3 › Interactive Accessibility Semantics › Vocabulary dialog has accessible labeling and focus management
+[78/134] [chromium] › tests/study-gate.spec.ts:67:1 › Space on a focused grade button does not flip instead of grading
+[79/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 768px
+[80/134] [chromium] › tests/smoke.spec.ts:189:3 › the theme follows the system › switching scheme at runtime re-themes without a reload
+[81/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 1024px
+[82/134] [chromium] › tests/smoke.spec.ts:211:3 › the library row menu › Edit and Delete are reachable on a row that is windowed
+[83/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 1024px
+[84/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at mobile-360
+[85/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 1024px
+[86/134] [chromium] › tests/study-gate.spec.ts:80:1 › a repeated grading key submits one review, not two
+[87/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 1024px
+[88/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 1024px
+[89/134] [chromium] › tests/smoke.spec.ts:235:1 › a dialog gives focus to itself, not to its dismiss backdrop
+[90/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › settings at mobile-360
+[91/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 1024px
+[92/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 1440px
+[93/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 1440px
+[94/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › transcript at mobile-390
+[95/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 1440px
+[96/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 1440px
+[97/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 1440px
+[98/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 1440px
+[99/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /transcript at 1920px
+[100/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › history at mobile-390
+[101/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /history at 1920px
+[102/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /vocabulary at 1920px
+[103/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /study at 1920px
+[104/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /practice at 1920px
+[105/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › vocabulary at mobile-390
+[106/134] [chromium] › tests/responsive-a11y.spec.ts:27:7 › no horizontal overflow › /settings at 1920px
+[107/134] [chromium] › tests/responsive-a11y.spec.ts:46:1 › reduced motion actually shortens the app's transitions
+[108/134] [chromium] › tests/responsive-a11y.spec.ts:71:1 › the layout still fits at 200% text
+[109/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › study at mobile-390
+[110/134] [chromium] › tests/responsive-a11y.spec.ts:89:1 › long German words wrap instead of overflowing their card
+[111/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at mobile-390
+[112/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › settings at mobile-390
+[113/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › transcript at tablet-768
+[114/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › history at tablet-768
+[115/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › vocabulary at tablet-768
+[116/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › study at tablet-768
+[117/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at tablet-768
+[118/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › settings at tablet-768
+[119/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › transcript at desktop-1440
+[120/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › history at desktop-1440
+[121/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › vocabulary at desktop-1440
+[122/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › study at desktop-1440
+[123/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at desktop-1440
+[124/134] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › settings at desktop-1440
+[125/134] [firefox-smoke] › tests/compatibility.spec.ts:4:1 › authenticated app shell loads and navigation works
+[126/134] [firefox-smoke] › tests/logout-flow.spec.ts:11:1 › logout rejects replay of the copied session while another session stays valid
+[127/134] [firefox-smoke] › tests/speech-fallback.spec.ts:16:3 › Web Speech API Fallback › Practice page displays fallback message and enables typed roleplay when Speech API is missing
+[128/134] [webkit-smoke] › tests/compatibility.spec.ts:4:1 › authenticated app shell loads and navigation works
+[129/134] [webkit-smoke] › tests/speech-fallback.spec.ts:16:3 › Web Speech API Fallback › Practice page displays fallback message and enables typed roleplay when Speech API is missing
+[130/134] [webkit-smoke] › tests/logout-flow.spec.ts:11:1 › logout rejects replay of the copied session while another session stays valid
+  1) [webkit-smoke] › tests/compatibility.spec.ts:4:1 › authenticated app shell loads and navigation works 
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: test-results/compatibility-authenticate-3f51b--loads-and-navigation-works-webkit-smoke/error-context.md
+
+
+  2) [webkit-smoke] › tests/speech-fallback.spec.ts:16:3 › Web Speech API Fallback › Practice page displays fallback message and enables typed roleplay when Speech API is missing 
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: test-results/speech-fallback-Web-Speech-52704--when-Speech-API-is-missing-webkit-smoke/error-context.md
+
+
+  3) [webkit-smoke] › tests/logout-flow.spec.ts:11:1 › logout rejects replay of the copied session while another session stays valid 
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: test-results/logout-flow-logout-rejects-0f560-another-session-stays-valid-webkit-smoke/error-context.md
+
+
+[131/134] [webkit-smoke] › tests/logout-flow.spec.ts:29:1 › device erase removes a write racing from a second tab
+  4) [webkit-smoke] › tests/logout-flow.spec.ts:29:1 › device erase removes a write racing from a second tab 
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: test-results/logout-flow-device-erase-r-3a84b-te-racing-from-a-second-tab-webkit-smoke/error-context.md
+
+
+[132/134] [webkit-smoke] › tests/logout-flow.spec.ts:92:3 › Real-Browser Logout & Session Privacy Flow › failed logout preserves caches and sessions; successful logout purges caches and terminates all tabs
+[133/134] [firefox-smoke] › tests/logout-flow.spec.ts:29:1 › device erase removes a write racing from a second tab
+  5) [webkit-smoke] › tests/logout-flow.spec.ts:92:3 › Real-Browser Logout & Session Privacy Flow › failed logout preserves caches and sessions; successful logout purges caches and terminates all tabs 
+
+    Error: browserType.launch: 
+    ╔══════════════════════════════════════════════════════╗
+    ║ Host system is missing dependencies to run browsers. ║
+    ║ Please install them with the following command:      ║
+    ║                                                      ║
+    ║     sudo npx playwright install-deps                 ║
+    ║                                                      ║
+    ║ Alternatively, use apt:                              ║
+    ║     sudo apt-get install libevent-2.1-7t64\          ║
+    ║         libavif16\                                   ║
+    ║         libmanette-0.2-0\                            ║
+    ║         gstreamer1.0-libav                           ║
+    ║                                                      ║
+    ║ <3 Playwright Team                                   ║
+    ╚══════════════════════════════════════════════════════╝
+
+    Error Context: test-results/logout-flow-Real-Browser-L-a358a-hes-and-terminates-all-tabs-webkit-smoke/error-context.md
+
+
+[134/134] [firefox-smoke] › tests/logout-flow.spec.ts:92:3 › Real-Browser Logout & Session Privacy Flow › failed logout preserves caches and sessions; successful logout purges caches and terminates all tabs
+  5 failed
+    [webkit-smoke] › tests/compatibility.spec.ts:4:1 › authenticated app shell loads and navigation works 
+    [webkit-smoke] › tests/logout-flow.spec.ts:11:1 › logout rejects replay of the copied session while another session stays valid 
+    [webkit-smoke] › tests/logout-flow.spec.ts:29:1 › device erase removes a write racing from a second tab 
+    [webkit-smoke] › tests/logout-flow.spec.ts:92:3 › Real-Browser Logout & Session Privacy Flow › failed logout preserves caches and sessions; successful logout purges caches and terminates all tabs 
+    [webkit-smoke] › tests/speech-fallback.spec.ts:16:3 › Web Speech API Fallback › Practice page displays fallback message and enables typed roleplay when Speech API is missing 
+  129 passed (34.1s)
