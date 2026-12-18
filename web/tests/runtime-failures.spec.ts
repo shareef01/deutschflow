@@ -13,6 +13,27 @@ async function configure(page: Page) {
   await page.getByRole("dialog").getByRole("button", { name: "OK", exact: true }).click();
 }
 
+
+/**
+ * Fulfils a mocked Groq call with the CORS headers a real cross-origin response
+ * carries. Chromium and Firefox accept an un-headed fulfil; WebKit enforces CORS on
+ * it, so without these headers every mocked answer is rejected there. Preflights
+ * are answered and not counted.
+ */
+type Fulfil = { status?: number; body: string; headers?: Record<string, string> };
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-allow-methods": "POST, OPTIONS",
+};
+async function groq(route: import("@playwright/test").Route, make: () => Fulfil | Promise<Fulfil> | "abort", onCall?: () => void) {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+  onCall?.();
+  const r = await make();
+  if (r === "abort") return route.abort("failed");
+  return route.fulfill({ status: r.status ?? 200, contentType: "application/json", body: r.body, headers: { ...CORS, ...(r.headers ?? {}) } });
+}
+
 const okBody = JSON.stringify({
   choices: [{ message: { content: JSON.stringify({ translation: "Good morning", keywords: ["Morgen"], example: "Guten Morgen", grammar: [] }) }, finish_reason: "stop" }],
 });
@@ -33,10 +54,8 @@ test.beforeEach(async ({ page }) => {
 
 test("a rejected credential is reported, not retried, and the input survives", async ({ page }) => {
   let calls = 0;
-  await page.route("https://api.groq.com/**", async (route) => {
-    calls++;
-    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: { message: "Invalid API Key" } }) });
-  });
+  await page.route("https://api.groq.com/**", (route) =>
+    groq(route, () => ({ status: 401, body: JSON.stringify({ error: { message: "Invalid API Key" } }) }), () => { calls++; }));
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await configure(page);
@@ -49,10 +68,8 @@ test("a rejected credential is reported, not retried, and the input survives", a
 
 test("NF-004: a failed translation keeps the typed sentence; retry needs no retyping; success clears it", async ({ page }) => {
   let fail = true;
-  await page.route("https://api.groq.com/**", async (route) => {
-    if (fail) return route.abort("failed");
-    await route.fulfill({ contentType: "application/json", body: okBody });
-  });
+  await page.route("https://api.groq.com/**", (route) =>
+    groq(route, () => (fail ? "abort" : { body: okBody })));
   await configure(page);
   await translate(page);
   await expect(page.getByText(/failed|network|try again|couldn/i).first()).toBeVisible({ timeout: 15_000 });
@@ -73,7 +90,7 @@ for (const [name, status, body] of [
 ] as const) {
   test(`NF-004: the typed sentence survives ${name}`, async ({ page }) => {
     await page.route("https://api.groq.com/**", (route) =>
-      route.fulfill({ status, contentType: "application/json", body, headers: status === 429 ? { "Retry-After": "1" } : {} }));
+      groq(route, () => ({ status, body, headers: (status === 429 ? { "Retry-After": "1" } : {}) as Record<string, string> })));
     await configure(page);
     await translate(page);
     await expect(page.getByLabel("Type a German sentence", { exact: true })).toHaveValue("Guten Morgen", { timeout: 20_000 });
@@ -84,10 +101,8 @@ for (const [name, status, body] of [
 test("NF-004: a slow answer keeps the field locked, and a cancelled request does not clear the draft", async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
-  await page.route("https://api.groq.com/**", async (route) => {
-    await gate;
-    await route.fulfill({ contentType: "application/json", body: okBody });
-  });
+  await page.route("https://api.groq.com/**", (route) =>
+    groq(route, async () => { await gate; return { body: okBody }; }));
   await configure(page);
   await translate(page);
   const input = page.getByLabel("Type a German sentence", { exact: true });
@@ -115,9 +130,7 @@ test("the app still boots and navigates when every cache write fails", async ({ 
 });
 
 test("export then repeated restore keeps exactly one card and reports success", async ({ page }, testInfo) => {
-  await page.route("https://api.groq.com/**", async (route) => {
-    await route.fulfill({ contentType: "application/json", body: okBody });
-  });
+  await page.route("https://api.groq.com/**", (route) => groq(route, () => ({ body: okBody })));
   await configure(page);
   await translate(page);
   await expect(page.getByText("Good morning", { exact: true })).toBeVisible();
