@@ -44,6 +44,13 @@ async function translate(page: Page) {
   await page.getByRole("button", { name: "Translate", exact: true }).click();
 }
 
+// Playwright's page.route does not see cross-origin fetches that a registered service
+// worker is controlling on WebKit: the mocked Groq calls went to the real API. These
+// tests are about AI and persistence failures, not the worker (covered by the
+// sw-update and logout specs), so the worker is blocked here. Without this, WebKit
+// sent a fake key to api.groq.com and got a genuine 401.
+test.use({ serviceWorkers: "block" });
+
 // Typed input is only offered when speech recognition is unavailable.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
