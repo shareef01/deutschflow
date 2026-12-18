@@ -132,7 +132,13 @@ test("the app still boots and navigates when every cache write fails", async ({ 
     }
   });
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  // WebKit reports a same-origin fetch that a navigation cancels (the router's
+  // `?_rsc=` prefetches, the worker registration request) as an unhandled "due to
+  // access control checks" rejection. That is the navigation abort, not a cache-write
+  // failure, and it varies with timing (observed in 1-2 of 3 WebKit runs). Anything
+  // else, including every error that names caches or quota, still fails the test.
+  const navigationAbort = /(?:_rsc=|\/sw\.js\?v=).*due to access control checks/;
+  page.on("pageerror", (e) => { if (!navigationAbort.test(e.message)) errors.push(e.message); });
   await page.goto("/transcript");
   await expect(page.locator("h1")).toBeVisible();
   await page.goto("/vocabulary");
