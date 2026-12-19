@@ -545,7 +545,54 @@ private fun TranscriptContent(
                     )
                 }
 
-                if (dockLayout == DockLayout.STACKED) {
+                if (inputMode == InputMode.TYPE) {
+                    // DF-P5-001: the typed field must be composed through the SAME chain of
+                    // parents in every dock layout - Column > Row > Box > TypedInput. Only the
+                    // siblings (where the mode tabs go) and the modifiers change. The stacked
+                    // and one-row docks used to call TypedInput from different parents, so a
+                    // layout switch (the keyboard taking the dock below 360 dp) destroyed the
+                    // field and rebuilt it, dropping focus and, with it, the keyboard.
+                    // movableContentOf was tried and does not help: moving the field detaches
+                    // its focus target all the same.
+                    val stacked = dockLayout == DockLayout.STACKED
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (stacked) Spacing.xs else 0.dp, bottom = if (stacked) Spacing.sm else 0.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (stacked) modeTabs(Modifier)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // None above the keyboard in the typing-only dock: about 58dp is
+                                // left there, and padding took it below the 48dp the send button needs.
+                                .padding(vertical = if (dockLayout == DockLayout.ROW) Spacing.xs else 0.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (dockLayout == DockLayout.ROW) modeTabs(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .weight(if (dockLayout == DockLayout.ROW) 1.4f else 1f)
+                                    .padding(
+                                        horizontal = Spacing.md,
+                                        vertical = if (stacked) Spacing.xs else 0.dp
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                TypedInput(
+                                    text = typedText,
+                                    onTextChange = { typedText = it },
+                                    isBusy = isBusy,
+                                    onSubmit = onSubmitTyped,
+                                    onSubmitted = { text, key -> pendingDraft = text; pendingKey = key },
+                                    compact = !stacked,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                } else if (dockLayout == DockLayout.STACKED) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -553,26 +600,13 @@ private fun TranscriptContent(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         modeTabs(Modifier)
-                        if (inputMode == InputMode.TYPE) {
-                            TypedInput(
-                                text = typedText,
-                                onTextChange = { typedText = it },
-                                isBusy = isBusy,
-                                onSubmit = onSubmitTyped,
-                                onSubmitted = { text, key -> pendingDraft = text; pendingKey = key },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                            )
-                        } else {
-                            SpeakControls(
-                                isStarting = isStarting,
-                                isListening = isListening,
-                                isBusy = isBusy,
-                                onStartListening = onStartListening,
-                                onStopListening = onStopListening
-                            )
-                        }
+                        SpeakControls(
+                            isStarting = isStarting,
+                            isListening = isListening,
+                            isBusy = isBusy,
+                            onStartListening = onStartListening,
+                            onStopListening = onStopListening
+                        )
                     }
                 } else {
                     // One row instead of a stack: in landscape the stacked dock was taller
@@ -581,8 +615,6 @@ private fun TranscriptContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // None above the keyboard: about 58dp is left there, and the
-                            // padding took it below the 48dp the send button needs.
                             .padding(vertical = if (dockLayout == DockLayout.TYPING_ONLY) 0.dp else Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -595,26 +627,14 @@ private fun TranscriptContent(
                                 .padding(horizontal = Spacing.md),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (inputMode == InputMode.TYPE) {
-                                TypedInput(
-                                    text = typedText,
-                                    onTextChange = { typedText = it },
-                                    isBusy = isBusy,
-                                    onSubmit = onSubmitTyped,
-                                onSubmitted = { text, key -> pendingDraft = text; pendingKey = key },
-                                    compact = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                SpeakControls(
-                                    isStarting = isStarting,
-                                    isListening = isListening,
-                                    isBusy = isBusy,
-                                    onStartListening = onStartListening,
-                                    onStopListening = onStopListening,
-                                    compact = true
-                                )
-                            }
+                            SpeakControls(
+                                isStarting = isStarting,
+                                isListening = isListening,
+                                isBusy = isBusy,
+                                onStartListening = onStartListening,
+                                onStopListening = onStopListening,
+                                compact = true
+                            )
                         }
                     }
                 }
@@ -836,55 +856,53 @@ private fun TypedInput(
     )
     val keyboardActions = KeyboardActions(onSend = { submit() })
 
-    if (compact) {
-        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    // One chain for the field whichever way the dock is laid out - Column > Row > GlassTextField -
+    // so a switch between the stacked and one-row docks changes arguments, not composition
+    // identity, and the field keeps its focus, caret and selection (DF-P5-001).
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             GlassTextField(
                 value = text,
                 onValueChange = onTextChange,
                 modifier = Modifier.weight(1f),
-                placeholder = stringResource(R.string.transcript_type_label),
+                // The label moves into the placeholder in the one-row dock.
+                label = if (compact) null else stringResource(R.string.transcript_type_label),
+                placeholder = stringResource(
+                    if (compact) R.string.transcript_type_label else R.string.transcript_type_placeholder
+                ),
                 enabled = !isBusy,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
-                minHeight = CompactFieldHeight
+                minHeight = if (compact) CompactFieldHeight else 56.dp
             )
-            Spacer(modifier = Modifier.width(Spacing.sm))
-            FilledIconButton(
-                onClick = submit,
-                enabled = canSubmit,
-                modifier = Modifier.size(CompactFieldHeight)
-            ) {
-                if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = stringResource(R.string.transcript_translate_typed)
-                    )
+            if (compact) {
+                Spacer(modifier = Modifier.width(Spacing.sm))
+                FilledIconButton(
+                    onClick = submit,
+                    enabled = canSubmit,
+                    modifier = Modifier.size(CompactFieldHeight)
+                ) {
+                    if (isBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(R.string.transcript_translate_typed)
+                        )
+                    }
                 }
             }
         }
-        return
-    }
-
-    Column(modifier = modifier) {
-        GlassTextField(
-            value = text,
-            onValueChange = onTextChange,
-            label = stringResource(R.string.transcript_type_label),
-            placeholder = stringResource(R.string.transcript_type_placeholder),
-            enabled = !isBusy,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions
-        )
-        Spacer(modifier = Modifier.height(Spacing.sm))
-        PrimaryActionButton(
-            text = stringResource(R.string.transcript_translate_typed),
-            onClick = submit,
-            enabled = canSubmit,
-            isLoading = isBusy,
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (!compact) {
+            Spacer(modifier = Modifier.height(Spacing.sm))
+            PrimaryActionButton(
+                text = stringResource(R.string.transcript_translate_typed),
+                onClick = submit,
+                enabled = canSubmit,
+                isLoading = isBusy,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
