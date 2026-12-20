@@ -21,9 +21,7 @@ class ModernPlatformContractTest {
 
     @Test
     fun modernBuildDeclaresRuntimeNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return
-        }
+        org.junit.Assume.assumeTrue("needs API 33+ (SKIPPED, not passed)", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val requested = context.packageManager
             .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
             .requestedPermissions
@@ -37,9 +35,7 @@ class ModernPlatformContractTest {
 
     @Test
     fun modernBuildPublishesDataExtractionRules() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return
-        }
+        org.junit.Assume.assumeTrue("needs API 31+ (SKIPPED, not passed)", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
         @Suppress("DEPRECATION")
         val applicationInfo = context.packageManager.getApplicationInfo(context.packageName, 0)

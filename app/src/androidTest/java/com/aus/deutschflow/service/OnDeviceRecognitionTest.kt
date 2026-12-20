@@ -122,17 +122,11 @@ class OnDeviceRecognitionTest {
      */
     @Test
     fun theOnDeviceEngineCanBeCreated() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Log.i(TAG, "isOnDeviceRecognitionAvailable needs API 33+; skipping")
-            return
-        }
+        assumeTrue("isOnDeviceRecognitionAvailable needs API 33+ (SKIPPED, not passed)", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 
         val available = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         Log.i(TAG, "on-device recognition available: $available")
-        if (!available) {
-            Log.i(TAG, "this device has no on-device recogniser; skipping")
-            return
-        }
+        assumeTrue("this device has no on-device recogniser (SKIPPED, not passed)", available)
 
         // SpeechRecognizer must be built on the main thread, which is why the helper
         // confines every engine call to a main-looper Handler.

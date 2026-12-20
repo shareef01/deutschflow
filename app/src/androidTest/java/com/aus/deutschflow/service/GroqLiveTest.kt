@@ -35,6 +35,7 @@ class GroqLiveTest {
 
     @Test
     fun aRealSentenceComesBackTranslated() = runBlocking {
+        LiveProviderGate.requireOptIn()
         val context = ApplicationProvider.getApplicationContext<Context>()
         // Deliberately the app's own store: the key under test is the one the user
         // entered in Settings. Every other test now uses a store of its own, so this
@@ -44,10 +45,7 @@ class GroqLiveTest {
             KeystoreCipher()
         ).apiKey.first()
 
-        if (apiKey.isBlank()) {
-            Log.i(TAG, "no API key stored on this device; skipping the live call")
-            return@runBlocking
-        }
+        LiveProviderGate.requireKey(apiKey)
 
         val result = GroqHelper(context).translateAndExtract(
             text = "Ich lerne jeden Tag Deutsch.",
@@ -83,15 +81,13 @@ class GroqLiveTest {
      */
     @Test
     fun anInputAtTheLengthLimitIsNotCutOff() = runBlocking {
+        LiveProviderGate.requireOptIn()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val apiKey = PreferenceManager(
             PreferenceManager.appDataStore(context),
             KeystoreCipher()
         ).apiKey.first()
-        if (apiKey.isBlank()) {
-            Log.i(TAG, "no API key stored on this device; skipping the long live call")
-            return@runBlocking
-        }
+        LiveProviderGate.requireKey(apiKey)
 
         // Varied, ordinary German rather than one sentence repeated, so the model has
         // real grammar to explain - the case that used to exhaust the budget.

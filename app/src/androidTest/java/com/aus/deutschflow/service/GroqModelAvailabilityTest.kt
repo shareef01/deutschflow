@@ -44,16 +44,14 @@ class GroqModelAvailabilityTest {
 
     @Test
     fun theConfiguredModelIsOneThisKeyCanReach() = runBlocking {
+        LiveProviderGate.requireOptIn()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val apiKey = PreferenceManager(
             PreferenceManager.appDataStore(context),
             KeystoreCipher()
         ).apiKey.first()
 
-        if (apiKey.isBlank()) {
-            Log.i(TAG, "no API key stored on this device; skipping")
-            return@runBlocking
-        }
+        LiveProviderGate.requireKey(apiKey)
 
         val connection = (URL(MODELS_ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
