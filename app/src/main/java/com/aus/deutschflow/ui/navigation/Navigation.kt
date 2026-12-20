@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
@@ -38,7 +39,7 @@ import com.aus.deutschflow.ui.theme.Motion
 import com.aus.deutschflow.R
 import com.aus.deutschflow.ui.screens.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainNavigation(
     navController: NavHostController,
@@ -79,6 +80,17 @@ fun MainNavigation(
     // scrolling under the title simply appeared to be sliced in half.
     val topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
+    // On a short screen with the keyboard up (landscape at a large font and display size) the title bar
+    // alone can take everything the keyboard leaves, so the typed field has no room at all. The bar steps
+    // aside for the Transcript screen until the keyboard goes; the status-bar inset is kept.
+    val density = LocalDensity.current
+    val collapseTopBar = currentRoute == Screen.Transcript.route && topBarMustYield(
+        imeVisible = WindowInsets.isImeVisible,
+        windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() },
+        imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() },
+        statusBarHeight = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    )
+
     // Hoisted: enter/exit transition lambdas are not composable scopes.
     val navEnter = motionDuration(Motion.STANDARD)
     val navExit = motionDuration(Motion.STANDARD)
@@ -88,7 +100,9 @@ fun MainNavigation(
             .background(MaterialTheme.colorScheme.background)
             .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
         topBar = {
-            CenterAlignedTopAppBar(
+            if (collapseTopBar) {
+                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+            } else CenterAlignedTopAppBar(
                 scrollBehavior = topBarScrollBehavior,
                 title = {
                     Text(
@@ -340,3 +354,15 @@ private fun navigateToDetail(navController: NavHostController, screen: Screen) {
     }
 }
 
+/** The height the typed field row needs: the touch-target floor. */
+private val TypedRowMinHeight = 48.dp
+
+/** The pinned title bar's own height (Material's default). */
+private val TitleBarHeight = 64.dp
+
+/**
+ * True when, with the title bar present, the keyboard would leave less than the typed field needs.
+ * Pure arithmetic on the window, the keyboard and the status bar - nothing about a device.
+ */
+internal fun topBarMustYield(imeVisible: Boolean, windowHeight: Dp, imeHeight: Dp, statusBarHeight: Dp): Boolean =
+    imeVisible && windowHeight - imeHeight - statusBarHeight - TitleBarHeight < TypedRowMinHeight
