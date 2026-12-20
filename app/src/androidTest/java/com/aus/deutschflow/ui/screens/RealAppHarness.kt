@@ -44,6 +44,8 @@ internal class RealAppHarness {
         )
     }
 
+    val OUT_DIR = "/data/local/tmp/p10"
+
     fun shell(cmd: String): String {
         val pfd = automation.executeShellCommand(cmd)
         return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes().toString(Charsets.UTF_8) }
@@ -192,6 +194,18 @@ internal class RealAppHarness {
     fun imeTop(): Int = onMain { a ->
         val v = a.window.decorView
         v.height - (ViewCompat.getRootWindowInsets(v)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0)
+    }
+
+    /** Full-display screenshot (includes the keyboard), written by the shell user to /data/local/tmp/p10. */
+    fun screenshot(name: String): String {
+        shell("mkdir -p $OUT_DIR")
+        shell("screencap -p $OUT_DIR/$name.png")
+        return "$OUT_DIR/$name.png"
+    }
+
+    /** Records one result line in logcat under the tag P10CELL (collected by the host after the run). */
+    fun appendLine(@Suppress("UNUSED_PARAMETER") file: String, line: String) {
+        android.util.Log.i("P10CELL", line)
     }
 
     fun density(): Float = onMain { it.resources.displayMetrics.density }
