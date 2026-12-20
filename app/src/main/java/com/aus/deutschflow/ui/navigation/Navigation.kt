@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
@@ -220,35 +223,46 @@ fun MainNavigation(
                     containerColor = Color.Transparent,
                     modifier = Modifier.fillMaxHeight()
                 ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    navItems.forEach { screen ->
-                        val isSelected = currentRoute == screen.route
-                        NavigationRailItem(
-                            icon = { Icon(screen.icon, contentDescription = stringResource(screen.title)) },
-                            label = {
-                                Text(
-                                    text = stringResource(screen.title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                    // Centred while every destination fits; scrolls when the height cannot hold them
+                    // (landscape at a large font and display size), so none is ever out of reach.
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            navItems.forEach { screen ->
+                                val isSelected = currentRoute == screen.route
+                                NavigationRailItem(
+                                    icon = { Icon(screen.icon, contentDescription = stringResource(screen.title)) },
+                                    label = {
+                                        Text(
+                                            text = stringResource(screen.title),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    selected = isSelected,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        navigateToTab(navController, screen)
+                                    },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
                                 )
-                            },
-                            selected = isSelected,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                navigateToTab(navController, screen)
-                            },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                            )
-                        )
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
 
@@ -325,3 +339,4 @@ private fun navigateToDetail(navController: NavHostController, screen: Screen) {
         launchSingleTop = true
     }
 }
+
