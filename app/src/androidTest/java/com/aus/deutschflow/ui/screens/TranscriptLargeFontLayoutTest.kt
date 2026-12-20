@@ -131,19 +131,32 @@ class TranscriptLargeFontLayoutTest {
         val dockedOnlyField = find { it.hasText(context.getString(R.string.transcript_mode_speak)) } == null
         if (!dockedOnlyField) {
             assertNotNull("the empty-state subtitle is not in the tree ($tag)", subtitle)
-            var top = 0f; var bottom = 0f; var h = 0; var vTop = 0f; var vBottom = 0f; var limit = Float.MAX_VALUE
+            // boundsInRoot is CLIPPED to the scroll viewport, so "visible" is measured by the scroll range instead:
+            // hiddenAtRest = how many px of the region lie below the viewport before the user scrolls.
+            var hiddenAtRest = -1f; var viewportH = 0f
             onMain {
-                top = subtitle!!.boundsInRoot.top; bottom = subtitle.boundsInRoot.bottom; h = subtitle.size.height
-                // The scroll viewport that holds the empty state, and the top of the dock below it.
                 val vp = find { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
-                vTop = vp?.boundsInRoot?.top ?: 0f; vBottom = vp?.boundsInRoot?.bottom ?: Float.MAX_VALUE
-                val tabTop = find { it.hasText(context.getString(R.string.transcript_mode_speak)) }?.boundsInRoot?.top
-                limit = listOfNotNull(tabTop, fieldNode()?.boundsInRoot?.top).min()
+                hiddenAtRest = vp?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: -1f
+                viewportH = vp?.boundsInRoot?.let { it.bottom - it.top } ?: 0f
             }
-            android.util.Log.i("LFLAYOUT", "$tag subtitle top=$top bottom=$bottom h=$h viewport=$vTop..$vBottom dockTop=$limit")
-            assertTrue("subtitle has no size - it is out of view ($tag)", h > 0)
-            assertTrue("subtitle is cut off by the viewport ($tag): $top..$bottom inside $vTop..$vBottom", top >= vTop - 1f && bottom <= vBottom + 1f)
-            assertTrue("subtitle runs under the dock ($tag): bottom=$bottom dockTop=$limit", bottom <= limit + 1f)
+            android.util.Log.i("LFLAYOUT", "$tag hiddenAtRest=$hiddenAtRest viewportH=$viewportH")
+            assertTrue("no scroll region found ($tag)", hiddenAtRest >= 0f)
+            if (hiddenAtRest > 0.5f) {
+                // The text is never scaled down, so when it cannot all show at once the region must scroll all the
+                // way to its end (the viewport can be shorter than the subtitle itself at 200% font).
+                var scrolled = false; var atEnd = false
+                onMain {
+                    val vp = find { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
+                    scrolled = vp?.config?.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, 100_000f) == true
+                }
+                Thread.sleep(700)
+                onMain {
+                    val r = find { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }!!.config[SemanticsProperties.VerticalScrollAxisRange]
+                    atEnd = r.value() >= r.maxValue() - 1f
+                }
+                assertTrue("the region does not scroll although content is hidden ($tag)", scrolled)
+                assertTrue("the end of the empty state cannot be reached by scrolling ($tag)", atEnd)
+            }
         }
         // Every visible placeholder is shown whole, never ellipsized.
         val phTexts = listOf(context.getString(R.string.transcript_type_label), context.getString(R.string.transcript_type_placeholder))
@@ -189,7 +202,7 @@ class TranscriptLargeFontLayoutTest {
                         // keyboard takes the dock below 360 dp at 560 and 640 dpi but not at 420.
                         val d = dpi / 160f
                         // Portrait: the real chrome stand-in. Landscape: a 2400x1080 px screen's dp size, minus the status bar.
-                        Box(if (landscape) Modifier.size((2400 / d).dp, (1080 / d - 24).dp) else Modifier.fillMaxSize().padding(top = 100.dp)) {
+                        Box(if (landscape) Modifier.size((2400 / d).dp, (1080 / d - 24).dp) else Modifier.fillMaxSize().padding(top = 100.dp, bottom = 96.dp)) {
                             TranscriptScreen(viewModel = viewModel)
                         }
                     }
