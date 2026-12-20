@@ -106,7 +106,10 @@ fun GlassTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     shape: Shape = MaterialTheme.shapes.medium,
-    minHeight: Dp = 56.dp
+    minHeight: Dp = 56.dp,
+    // 1 keeps every existing field exactly as it was; the typed-sentence field allows more so a
+    // placeholder is not cut off at large font scales (DF-P7-002).
+    placeholderMaxLines: Int = 1
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -163,7 +166,7 @@ fun GlassTextField(
                                     text = placeholder,
                                     style = textStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                                    maxLines = placeholderMaxLines,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

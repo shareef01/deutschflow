@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -378,12 +379,17 @@ private fun TranscriptContent(
                         // speech wording sat above a text field in Type mode, telling the
                         // user to do the one thing that mode is for not doing.
                         val typing = inputMode == InputMode.TYPE
+                        // The decorative icon (72 dp + gap) is the first thing to give way when the room above
+                        // the dock is short - a large font scale or the keyboard - so the heading and its
+                        // subtitle are not pushed out of view (DF-P7-002). Text is never scaled down.
+                        val showEmptyIcon = LocalDensity.current.fontScale < 1.5f && !WindowInsets.isImeVisible
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = Spacing.xxl)
+                                .padding(vertical = if (showEmptyIcon) Spacing.xxl else Spacing.md)
                         ) {
+                          if (showEmptyIcon) {
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -399,6 +405,7 @@ private fun TranscriptContent(
                                 }
                             }
                             Spacer(modifier = Modifier.height(Spacing.lg))
+                          }
                             Text(
                                 text = stringResource(
                                     if (typing) R.string.transcript_empty_title_type else R.string.transcript_empty_title
@@ -873,7 +880,8 @@ private fun TypedInput(
                 enabled = !isBusy,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
-                minHeight = if (compact) CompactFieldHeight else 56.dp
+                minHeight = if (compact) CompactFieldHeight else 56.dp,
+                placeholderMaxLines = 3
             )
             if (compact) {
                 Spacer(modifier = Modifier.width(Spacing.sm))
