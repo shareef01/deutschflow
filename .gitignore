@@ -37,6 +37,10 @@ coverage/
 keystore.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
 
 # Vercel CLI link state
 .vercel/
