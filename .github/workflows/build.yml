@@ -329,11 +329,13 @@ jobs:
           # the developer's own device.
           - name: API 31 full suite
             api-level: 31
-            # google_apis, not the default aosp_atd: the Automated Test Device image is believed to lack a
-            # working soft keyboard (inferred, not confirmed on CI), so the 6 keyboard tests (TranscriptKeyboardFocusTest,
-            # TranscriptLargeFontLayoutTest) failed there with "keyboard never opened" although they
-            # pass on a standard image. The tests themselves are unchanged.
-            target: google_apis
+            # The plain AOSP "default" image, not the default aosp_atd: the Automated Test Device image is
+            # believed to lack a working soft keyboard (inferred, not confirmed on CI), so 6 keyboard tests
+            # (TranscriptKeyboardFocusTest, TranscriptLargeFontLayoutTest) failed there with
+            # "keyboard never opened". "default" ships the AOSP soft keyboard without Google Play
+            # services or Gboard overlays. The tests themselves are unchanged.
+            target: default
+            disable-spellchecker: true
             script: ./gradlew connectedDebugAndroidTest --console=plain
           # Newer versions run the platform contracts for notifications, data
           # extraction rules and on-device recognition.
@@ -388,6 +390,7 @@ jobs:
           profile: pixel_2
           ram-size: ${{ matrix.ram-size || '' }}
           disable-animations: true
+          disable-spellchecker: ${{ matrix.disable-spellchecker || false }}
           pre-emulator-launch-script: ${{ matrix.pre-emulator-launch-script || '' }}
           script: ${{ matrix.script }}
 

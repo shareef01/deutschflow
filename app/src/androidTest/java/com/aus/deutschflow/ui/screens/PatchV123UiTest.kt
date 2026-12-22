@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -139,6 +140,11 @@ class PatchV123UiTest {
     @Test fun studyLandscape_phone_withTheVoiceErrorBanner() = studyLandscapeWithBanner(740, 340)
     @Test fun studyLandscape_shortPhone_withTheVoiceErrorBanner() = studyLandscapeWithBanner(640, 300)
 
+    /**
+     * A realistic portrait phone: 1080x1920 @ 420 dpi leaves about 490 dp of window height for Study inside the
+     * Scaffold. Without a voice error the sitting must keep its weighted card and show the card, all four
+     * grade buttons and Skip at once, with no scrolling.
+     */
     @Test
     fun studyPortrait_keepsItsWeightedCardWithoutScrollingTheSitting() {
         seed(3)
@@ -146,12 +152,25 @@ class PatchV123UiTest {
             database = database, vocabularyDao = database.vocabularyDao(), userStatsDao = database.userStatsDao(),
             activityDao = database.activityDao(), preferenceManager = store.preferences, ttsHelper = TTSHelper(context), srsEngine = SRSEngine()
         )
-        host(380, 700) { StudyScreen(viewModel = vm) }
+        host(380, 490) { StudyScreen(viewModel = vm) }
         assertTrue("study never showed a card", await { find { it.text().startsWith("Wort") } != null })
-        val good = find { it.text().contains(context.getString(R.string.study_good)) }!!
-        assertTrue("grade buttons are on screen without scrolling in portrait", good.boundsInRoot.height > 0f)
+        Thread.sleep(500)
+        val density = context.resources.displayMetrics.density
+        val windowBottom = 490 * density
         val front = find { it.text().startsWith("Wort") }!!
-        assertTrue("portrait card is generous (${front.size.height})", front.size.height > 0)
+        assertTrue("the card front is only partly on screen: ${front.boundsInRoot} of ${front.size}", front.boundsInRoot.height >= front.size.height - 0.5f)
+        fun fullyOnScreen(label: String, n: SemanticsNode?) {
+            assertNotNull("no $label in the tree", n)
+            assertTrue("$label needs scrolling: ${n!!.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 0.5f && n.boundsInRoot.height > 0f)
+            assertTrue("$label is below the 490 dp window: ${n.boundsInRoot}", n.boundsInRoot.bottom <= windowBottom + 0.5f)
+        }
+        listOf(R.string.study_again, R.string.study_hard, R.string.study_good, R.string.study_easy).forEach { id ->
+            fullyOnScreen(context.getString(id), find { it.text().contains(context.getString(id)) })
+        }
+        fullyOnScreen("Skip card", find { it.text().contains("Skip") })
+        // The card sits above the grade buttons (weighted layout), not underneath them.
+        assertTrue("the card overlaps the grade buttons", front.boundsInRoot.bottom <= find { it.text().contains(context.getString(R.string.study_good)) }!!.boundsInRoot.top)
+        shot("study_portrait_490dp")
     }
 
     private fun scrollEverythingToTheEnd() {
@@ -164,21 +183,30 @@ class PatchV123UiTest {
 
     // ---- DF-Q-010 -------------------------------------------------------------------------------
 
-    private fun libraryNeverCoversRowActions(width: Int, height: Int) {
+    private fun libraryNeverCoversRowActions(width: Int, height: Int, fontScale: Float = 1f) {
         seed(12)
         val vm = VocabularyViewModel(
             vocabularyDao = database.vocabularyDao(), vocabularyProcessor = VocabularyProcessor(GroqHelper(context)),
             ttsHelper = TTSHelper(context), widgetUpdater = WidgetUpdater(context)
         )
-        host(width, height) { VocabularyScreen(windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(width.dp, height.dp)), viewModel = vm) }
+        host(width, height) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                VocabularyScreen(windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(width.dp, height.dp)), viewModel = vm)
+            }
+        }
         val more = context.getString(R.string.library_more_actions)
         assertTrue("library never showed rows", await { all(merged = true) { it.desc() == more }.isNotEmpty() })
-        val tag = "window=${width}x$height dp"
+        val tag = "window=${width}x$height dp, font ${fontScale}x"
         val density = context.resources.displayMetrics.density
         fun check(phase: String) {
             val add = all(merged = true) { it.desc() == context.getString(R.string.library_add_word) }
             assertEquals("exactly one Add a word control ($tag, $phase): " + add.joinToString { "${it.boundsInRoot} ${it.size} click=${it.config.contains(SemanticsActions.OnClick)} role=${it.config.getOrNull(SemanticsProperties.Role)}" }, 1, add.size)
             val a = add.single()
+            // Fully inside the window, never squeezed or pushed off an edge by wide chips or large text.
+            a.touchBoundsInRoot.let {
+                assertTrue("Add a word is not fully inside the ${width}x$height dp window: $it ($tag, $phase)",
+                    it.left >= -0.5f && it.top >= -0.5f && it.right <= width * density + 0.5f && it.bottom <= height * density + 0.5f)
+            }
             fun big(n: SemanticsNode) = n.touchBoundsInRoot.let { it.width / density >= 47.5f && it.height / density >= 47.5f }
             assertTrue("Add a word touch target is ${a.touchBoundsInRoot} ($tag)", big(a))
             val rowActions = all(merged = true) {
@@ -207,6 +235,23 @@ class PatchV123UiTest {
 
     @Test fun library_portrait_neverCoversRowActions() = libraryNeverCoversRowActions(380, 760)
     @Test fun library_landscape_neverCoversRowActions() = libraryNeverCoversRowActions(780, 360)
+    @Test fun library_narrowPortrait_font2_keepsAddWordWholeAndUncovered() = libraryNeverCoversRowActions(300, 600, fontScale = 2f)
+    @Test fun library_landscape_font2_keepsAddWordWholeAndUncovered() = libraryNeverCoversRowActions(640, 320, fontScale = 2f)
+
+    /** An empty library offers one way to add a word (the empty state's), not two. */
+    @Test
+    fun library_empty_offersExactlyOneAddAWordControl() {
+        val vm = VocabularyViewModel(
+            vocabularyDao = database.vocabularyDao(), vocabularyProcessor = VocabularyProcessor(GroqHelper(context)),
+            ttsHelper = TTSHelper(context), widgetUpdater = WidgetUpdater(context)
+        )
+        host(380, 760) { VocabularyScreen(windowSizeClass = WindowSizeClass.calculateFromSize(DpSize(380.dp, 760.dp)), viewModel = vm) }
+        val add = context.getString(R.string.library_add_word)
+        assertTrue("the empty library never offered Add a word", await { all(merged = true) { it.text() == add || it.desc() == add }.isNotEmpty() })
+        Thread.sleep(600)
+        val found = all(merged = true) { it.text() == add || it.desc() == add }
+        assertEquals("exactly one Add a word control in an empty library: " + found.joinToString { "${it.boundsInRoot}" }, 1, found.size)
+    }
 
     // ---- DF-Q-008 -------------------------------------------------------------------------------
 

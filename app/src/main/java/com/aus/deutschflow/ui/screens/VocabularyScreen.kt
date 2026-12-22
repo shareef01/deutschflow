@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -326,25 +327,32 @@ private fun VocabularyListContent(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = sortMode == VocabularySort.NEWEST,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSortChange(VocabularySort.NEWEST)
-                    },
-                    label = { Text(stringResource(R.string.library_sort_newest)) },
-                    colors = SelectionDefaults.filterChipColors()
-                )
-                FilterChip(
-                    selected = sortMode == VocabularySort.ALPHABETICAL,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSortChange(VocabularySort.ALPHABETICAL)
-                    },
-                    label = { Text(stringResource(R.string.library_sort_alphabetical)) },
-                    colors = SelectionDefaults.filterChipColors()
-                )
-                Spacer(modifier = Modifier.weight(1f))
+                // The chips scroll sideways instead of squeezing the add button off-screen at large font
+                // sizes or narrow widths; the button always keeps its full 48 dp.
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = sortMode == VocabularySort.NEWEST,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSortChange(VocabularySort.NEWEST)
+                        },
+                        label = { Text(stringResource(R.string.library_sort_newest)) },
+                        colors = SelectionDefaults.filterChipColors()
+                    )
+                    FilterChip(
+                        selected = sortMode == VocabularySort.ALPHABETICAL,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSortChange(VocabularySort.ALPHABETICAL)
+                        },
+                        label = { Text(stringResource(R.string.library_sort_alphabetical)) },
+                        colors = SelectionDefaults.filterChipColors()
+                    )
+                }
                 // Lives in the header, not over the list: a floating button sat on top of the
                 // rows' "More actions" and could hide it in portrait and in landscape (DF-Q-010).
                 FilledIconButton(

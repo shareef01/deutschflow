@@ -30,6 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aus.deutschflow.R
@@ -303,7 +304,9 @@ private fun StudySessionContent(
     // progress bar and grade buttons use up the height and the weighted card shrank to nothing.
     // There the whole sitting scrolls instead, and the card keeps a fixed readable height.
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val compact = maxHeight < STUDY_COMPACT_HEIGHT
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val hasBanner = reviewError != null || ttsError != null
+    val compact = maxHeight < studyCompactBelow(fontScale, hasBanner)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -678,8 +681,24 @@ private fun StudySessionContent(
     }
 }
 
-/** Below this available height the Study sitting scrolls and the card gets a fixed height (DF-Q-007). */
-internal val STUDY_COMPACT_HEIGHT = 560.dp
+/**
+ * Below this available height the Study sitting scrolls and the card gets a fixed height (DF-Q-007).
+ *
+ * Measured on the real screen at 380 dp wide and 100% font, stepping the window height in 4 dp: the weighted
+ * card layout keeps the card, the four grade buttons and Skip on screen from a 468 dp window up (528 dp
+ * while an error banner shows); one step lower the grade row is pushed off the bottom. This BoxWithConstraints
+ * sits below the 64 dp Dashboard/Flashcards header, so those edges are 404 dp and 464 dp of `maxHeight`.
+ * The card keeps its 200 dp minimum, the rest of the stack needs about 204 dp (+60 dp for a banner), and we
+ * compact 2 dp above the measured edge. A standard portrait phone (1080x1920 @ 420 dpi: about 515 dp
+ * between the app bar and the bottom bar, so about 451 dp of `maxHeight`) therefore keeps the weighted card. The text parts scale with the font scale, the
+ * card minimum does not; larger fonts simply compact earlier, which only means the sitting scrolls.
+ */
+internal fun studyCompactBelow(fontScale: Float, hasBanner: Boolean): Dp =
+    STUDY_CARD_MIN_HEIGHT + (STUDY_CHROME_HEIGHT + if (hasBanner) STUDY_BANNER_HEIGHT else 0.dp) * fontScale
+
+internal val STUDY_CARD_MIN_HEIGHT = 200.dp
+internal val STUDY_CHROME_HEIGHT = 206.dp
+internal val STUDY_BANNER_HEIGHT = 60.dp
 internal val STUDY_COMPACT_CARD_HEIGHT = 280.dp
 
 @Composable
