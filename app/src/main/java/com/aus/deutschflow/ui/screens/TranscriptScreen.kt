@@ -98,6 +98,9 @@ fun TranscriptScreen(
     val listeningSeconds by viewModel.listeningSeconds.collectAsStateWithLifecycle()
     val permissionDenied by viewModel.permissionDenied.collectAsStateWithLifecycle()
 
+    // The voice error is shared by every screen; one left by another screen is not about this one.
+    LaunchedEffect(viewModel) { viewModel.dismissTtsError() }
+
     val amplitude = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(viewModel) {
         viewModel.rmsLevel.collect { amplitude.floatValue = it }

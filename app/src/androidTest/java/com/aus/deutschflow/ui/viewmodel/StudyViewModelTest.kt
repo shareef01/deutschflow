@@ -55,6 +55,7 @@ class StudyViewModelTest {
 
     private lateinit var database: AppDatabase
     private lateinit var viewModel: StudyViewModel
+    private lateinit var tts: TTSHelper
 
     @Before
     fun setup() {
@@ -63,15 +64,49 @@ class StudyViewModelTest {
             .allowMainThreadQueries()
             .build()
 
+        tts = TTSHelper(context)
         viewModel = StudyViewModel(
             database = database,
             vocabularyDao = database.vocabularyDao(),
             userStatsDao = database.userStatsDao(),
             activityDao = database.activityDao(),
             preferenceManager = store.preferences,
-            ttsHelper = TTSHelper(context),
+            ttsHelper = tts,
             srsEngine = SRSEngine()
         )
+    }
+
+    /** A text longer than the engine accepts: TTSHelper reports it at once, without needing a voice. */
+    private fun failTheVoice() {
+        viewModel.speak("a".repeat(android.speech.tts.TextToSpeech.getMaxSpeechInputLength() + 1))
+        assertTrue("the voice error never appeared", viewModel.ttsError.value != null)
+    }
+
+    @Test
+    fun aVoiceErrorDoesNotStayPinnedWhenTheCardIsSkipped() = runBlocking {
+        startSessionOf(2)
+        failTheVoice()
+        viewModel.skipCard()
+        assertEquals(null, viewModel.ttsError.value)
+    }
+
+    @Test
+    fun aVoiceErrorDoesNotStayPinnedWhenTheCardIsGraded() = runBlocking {
+        startSessionOf(2)
+        failTheVoice()
+        answerRevealed(ReviewQuality.GOOD)
+        assertTrue(awaitCondition { viewModel.studyList.value.size == 1 && !viewModel.isSubmitting.value })
+        assertEquals(null, viewModel.ttsError.value)
+    }
+
+    @Test
+    fun aFreshVoiceErrorOnTheNextCardStillShows() = runBlocking {
+        startSessionOf(2)
+        failTheVoice()
+        viewModel.skipCard()
+        assertEquals(null, viewModel.ttsError.value)
+        failTheVoice()
+        assertTrue(viewModel.ttsError.value != null)
     }
 
     @After

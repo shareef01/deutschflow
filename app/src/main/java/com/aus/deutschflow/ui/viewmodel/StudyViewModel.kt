@@ -297,6 +297,8 @@ class StudyViewModel @Inject constructor(
                 }
 
                 _isFlipped.value = false
+                // A voice failure on the card just answered must not stay pinned over the next one.
+                ttsHelper.dismissError()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -341,6 +343,7 @@ class StudyViewModel @Inject constructor(
         if (size > 0) {
             _currentIndex.value = (_currentIndex.value + 1) % size
             _isFlipped.value = false
+            ttsHelper.dismissError()
         }
     }
 

@@ -70,6 +70,7 @@ class TranscriptViewModelTest {
     private lateinit var context: Context
     private lateinit var database: AppDatabase
     private lateinit var viewModel: TranscriptViewModel
+    private lateinit var tts: TTSHelper
 
     @Before
     fun setup() = runBlocking {
@@ -82,6 +83,7 @@ class TranscriptViewModelTest {
         // failure path this whole class is about.
         store.preferences.saveApiKey("")
 
+        tts = TTSHelper(context)
         viewModel = TranscriptViewModel(
             // Constructed but never started: nothing in this test touches the mic.
             speechRecognizerHelper = SpeechRecognizerHelper(context),
@@ -90,8 +92,17 @@ class TranscriptViewModelTest {
             transcriptDao = database.transcriptDao(),
             preferenceManager = store.preferences,
             widgetUpdater = WidgetUpdater(context),
-            ttsHelper = TTSHelper(context)
+            ttsHelper = tts
         )
+    }
+
+    @Test
+    fun aVoiceErrorLeftByAnotherScreenIsClearedOnEntry() {
+        // The error is shared by every screen; the Transcript screen shows it, so it must clear it on entry.
+        tts.speak("a".repeat(android.speech.tts.TextToSpeech.getMaxSpeechInputLength() + 1))
+        assertTrue("the voice error never appeared", viewModel.ttsError.value != null)
+        viewModel.dismissTtsError()
+        assertEquals(null, viewModel.ttsError.value)
     }
 
     @After

@@ -66,6 +66,11 @@ class TranscriptViewModel @Inject constructor(
         ttsHelper.stop()
     }
 
+    /** The error is a process-wide singleton: clear one left by another screen on entry. */
+    fun dismissTtsError() {
+        ttsHelper.dismissError()
+    }
+
 
     /**
      * Instantaneous input level 0..1, for the live waveform. The screen reads it in
