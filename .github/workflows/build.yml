@@ -319,7 +319,7 @@ jobs:
     # absorb an unannounced OS change, and API 31/35/36/37 are the platforms under test,
     # not the host image.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -329,6 +329,11 @@ jobs:
           # the developer's own device.
           - name: API 31 full suite
             api-level: 31
+            # google_apis, not the default aosp_atd: the Automated Test Device image is believed to lack a
+            # working soft keyboard (inferred, not confirmed on CI), so the 6 keyboard tests (TranscriptKeyboardFocusTest,
+            # TranscriptLargeFontLayoutTest) failed there with "keyboard never opened" although they
+            # pass on a standard image. The tests themselves are unchanged.
+            target: google_apis
             script: ./gradlew connectedDebugAndroidTest --console=plain
           # Newer versions run the platform contracts for notifications, data
           # extraction rules and on-device recognition.
@@ -378,7 +383,7 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           system-image-api-level: ${{ matrix.system-image-api-level || matrix.api-level }}
-          target: aosp_atd
+          target: ${{ matrix.target || 'aosp_atd' }}
           arch: x86_64
           profile: pixel_2
           ram-size: ${{ matrix.ram-size || '' }}

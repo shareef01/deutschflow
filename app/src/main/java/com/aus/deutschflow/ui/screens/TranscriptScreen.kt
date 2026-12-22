@@ -884,7 +884,10 @@ private fun TypedInput(
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
                 minHeight = if (compact) CompactFieldHeight else 56.dp,
-                placeholderMaxLines = 3
+                // The one-row dock puts the whole label in a narrow field, and at 200% font on a 560 dpi screen
+                // it needs more than the 3 lines it was limited to, so the third ended in "…" (DF-Q-009 #6).
+                // 8 is far beyond any real need; an unbounded value (Int.MAX_VALUE) broke the Type-mode layout.
+                placeholderMaxLines = 8
             )
             if (compact) {
                 Spacer(modifier = Modifier.width(Spacing.sm))
