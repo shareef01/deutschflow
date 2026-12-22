@@ -298,6 +298,7 @@
     <string name="settings_import_backup">Import Backup</string>
     <string name="settings_backup_passphrase_title">Backup Passphrase (Optional)</string>
     <string name="settings_backup_passphrase_hint">Leave blank for plain JSON, or enter passphrase to encrypt</string>
+    <string name="settings_backup_plain_warning">Without a passphrase the file is not encrypted: any app or person with access to it can read your words and transcripts.</string>
     <string name="settings_backup_passphrase_import_title">Enter Backup Passphrase</string>
     <string name="settings_backup_passphrase_import_hint">Passphrase</string>
     <string name="settings_backup_passphrase_confirm">Continue</string>

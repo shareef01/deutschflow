@@ -293,6 +293,7 @@
     <string name="settings_import_backup">Backup importieren</string>
     <string name="settings_backup_passphrase_title">Backup-Passphrase (Optional)</string>
     <string name="settings_backup_passphrase_hint">Leer lassen für unverschlüsseltes JSON oder Passphrase zur Verschlüsselung eingeben</string>
+    <string name="settings_backup_plain_warning">Ohne Passphrase ist die Datei nicht verschlüsselt: Jede App und jede Person mit Zugriff darauf kann deine Wörter und Transkripte lesen.</string>
     <string name="settings_backup_passphrase_import_title">Backup-Passphrase eingeben</string>
     <string name="settings_backup_passphrase_import_hint">Passphrase</string>
     <string name="settings_backup_passphrase_confirm">Fortfahren</string>

@@ -676,53 +676,23 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     }
 
     if (showExportPassphraseDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        ExportPassphraseDialog(
+            passphrase = exportPassphrase,
+            onPassphraseChange = { exportPassphrase = it },
+            onDismiss = {
                 showExportPassphraseDialog = false
                 exportPassphrase = ""
             },
-            title = { Text(stringResource(R.string.settings_backup_passphrase_title), fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(
-                        text = stringResource(R.string.settings_backup_passphrase_hint),
-                        style = MaterialTheme.typography.bodyMedium
+            onConfirm = {
+                val uri = pendingExportUri
+                val pass = exportPassphrase.ifBlank { null }
+                showExportPassphraseDialog = false
+                exportPassphrase = ""
+                if (uri != null) {
+                    viewModel.exportBackup(
+                        openOutputStream = { context.contentResolver.openOutputStream(uri) },
+                        passphrase = pass
                     )
-                    OutlinedTextField(
-                        value = exportPassphrase,
-                        onValueChange = { exportPassphrase = it },
-                        label = { Text(stringResource(R.string.settings_backup_passphrase_import_hint)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val uri = pendingExportUri
-                        val pass = exportPassphrase.ifBlank { null }
-                        showExportPassphraseDialog = false
-                        exportPassphrase = ""
-                        if (uri != null) {
-                            viewModel.exportBackup(
-                                openOutputStream = { context.contentResolver.openOutputStream(uri) },
-                                passphrase = pass
-                            )
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.settings_backup_passphrase_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showExportPassphraseDialog = false
-                    exportPassphrase = ""
-                }) {
-                    Text(stringResource(R.string.settings_wipe_cancel))
                 }
             }
         )
@@ -822,3 +792,51 @@ private fun StatGridItem(modifier: Modifier, label: String, value: String) {
     }
 }
 
+/**
+ * Asks for the optional backup passphrase. A blank passphrase still exports plain JSON, as it always
+ * has; the dialog now says plainly what that means (DF-Q-008).
+ */
+@Composable
+internal fun ExportPassphraseDialog(
+    passphrase: String,
+    onPassphraseChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_backup_passphrase_title), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    text = stringResource(R.string.settings_backup_passphrase_hint),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = stringResource(R.string.settings_backup_plain_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = onPassphraseChange,
+                    label = { Text(stringResource(R.string.settings_backup_passphrase_import_hint)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text(stringResource(R.string.settings_backup_passphrase_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_wipe_cancel))
+            }
+        }
+    )
+}
