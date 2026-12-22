@@ -44,6 +44,48 @@ class GermanSearchTest {
     }
 
     @Test
+    fun `finds loanwords typed without their accents`() {
+        assertTrue(finds("das Café", "cafe"))
+        assertTrue(finds("naïve Frage", "naive"))
+        assertTrue(finds("mein Résumé", "resume"))
+        assertTrue(finds("el niño", "nino"))
+        assertTrue(finds("français", "francais"))
+    }
+
+    @Test
+    fun `finds loanwords typed with their accents too`() {
+        assertTrue(finds("das Café", "café"))
+        assertTrue(finds("das Café", "CAFÉ"))
+        assertTrue(finds("das Cafe", "café"))
+        assertTrue(finds("naïve Frage", "naïve"))
+    }
+
+    @Test
+    fun `accent folding works on decomposed input as well`() {
+        // "e" + U+0301 (combining acute) is how some keyboards and imports spell é.
+        assertTrue(finds("das Cafe\u0301", "cafe"))
+        assertTrue(finds("das Café", "cafe\u0301"))
+    }
+
+    @Test
+    fun `accent folding keeps the German rules intact`() {
+        assertTrue(finds("das Mädchen", "madchen"))
+        assertTrue(finds("das Mädchen", "maedchen"))
+        assertTrue(finds("die Straße", "strasse"))
+        assertTrue(finds("die Strasse", "straße"))
+        assertTrue(finds("Käse und Café", "kase"))
+        assertTrue(finds("don't", "dont"))
+        assertTrue(finds("don’t", "dont"))
+    }
+
+    @Test
+    fun `accent folding does not make unrelated words match`() {
+        assertFalse(finds("das Café", "cafeteria"))
+        assertFalse(finds("naïve", "naive2"))
+        assertFalse(finds("die Tür", "tor"))
+    }
+
+    @Test
     fun `treats a blank query as no filter`() {
         assertNull(GermanQuery.prepare("   "))
         assertNull(GermanQuery.prepare(""))

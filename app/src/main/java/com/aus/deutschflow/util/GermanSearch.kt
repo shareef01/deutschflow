@@ -45,5 +45,15 @@ class GermanQuery private constructor(
             .replace("ü", "u")
             .replace("ß", "ss")
             .replace(APOSTROPHES, "")
+            .let(::stripDiacritics)
+
+        private val COMBINING_MARKS = Regex("\\p{Mn}+")
+
+        /**
+         * Loanword accents (é, ï, ç, ñ ...) that the German folds above do not cover, so "cafe" finds
+         * "Café" and "naive" finds "naïve". Runs after the German folds, which already consumed ä/ö/ü.
+         */
+        private fun stripDiacritics(text: String): String =
+            COMBINING_MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "")
     }
 }
