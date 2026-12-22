@@ -321,7 +321,11 @@ private fun VocabularyListContent(
 
             // Order the rows by recency or by the German word. Search stays in the
             // field above; this only changes order, so the two never fight.
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 FilterChip(
                     selected = sortMode == VocabularySort.NEWEST,
                     onClick = {
@@ -340,6 +344,22 @@ private fun VocabularyListContent(
                     label = { Text(stringResource(R.string.library_sort_alphabetical)) },
                     colors = SelectionDefaults.filterChipColors()
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                // Lives in the header, not over the list: a floating button sat on top of the
+                // rows' "More actions" and could hide it in portrait and in landscape (DF-Q-010).
+                FilledIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAdd()
+                    },
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.library_add_word))
+                }
             }
 
             Spacer(modifier = Modifier.height(Spacing.sm))
@@ -397,8 +417,7 @@ private fun VocabularyListContent(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        // Clears the add button so the last row is never trapped under it.
-                        contentPadding = PaddingValues(bottom = Spacing.bottomActionClearance)
+                        contentPadding = PaddingValues(bottom = Spacing.md)
                     ) {
                         items(vocabularyList, key = { it.id }) { item ->
                             VocabularyItem(
@@ -412,26 +431,6 @@ private fun VocabularyListContent(
                     }
                 }
             }
-        }
-
-        // Populated only: with nothing in the library the empty state carries the
-        // action, and two "add" affordances on one screen is one too many.
-        if (!libraryIsEmpty) {
-        FloatingActionButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onAdd()
-            },
-            // primary, not the default primaryContainer: this app's container navy on
-            // a near-black ground made the button read as a dead rectangle.
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(Spacing.lg)
-        ) {
-            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.library_add_word))
-        }
         }
     }
 }
