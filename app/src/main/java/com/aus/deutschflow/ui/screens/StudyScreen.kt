@@ -299,9 +299,15 @@ private fun StudySessionContent(
     val goodInterval = remember(currentItem, isExtraPractice) { viewModel.getIntervalPreview(currentItem, ReviewQuality.GOOD) }
     val easyInterval = remember(currentItem, isExtraPractice) { viewModel.getIntervalPreview(currentItem, ReviewQuality.EASY) }
 
+    // In a short viewport (phone landscape, with or without the error banner) the banner, header,
+    // progress bar and grade buttons use up the height and the weighted card shrank to nothing.
+    // There the whole sitting scrolls instead, and the card keeps a fixed readable height.
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val compact = maxHeight < STUDY_COMPACT_HEIGHT
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -410,8 +416,7 @@ private fun StudySessionContent(
 
         // 3D Flip Flashcard Container
         Box(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (compact) Modifier.height(STUDY_COMPACT_CARD_HEIGHT) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .padding(vertical = Spacing.sm),
             contentAlignment = Alignment.Center
@@ -670,7 +675,12 @@ private fun StudySessionContent(
 
         Spacer(modifier = Modifier.height(Spacing.xs))
     }
+    }
 }
+
+/** Below this available height the Study sitting scrolls and the card gets a fixed height (DF-Q-007). */
+internal val STUDY_COMPACT_HEIGHT = 560.dp
+internal val STUDY_COMPACT_CARD_HEIGHT = 280.dp
 
 @Composable
 private fun ArticleBadge(article: String, modifier: Modifier = Modifier) {
