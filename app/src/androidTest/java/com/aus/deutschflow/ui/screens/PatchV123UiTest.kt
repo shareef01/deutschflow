@@ -148,13 +148,19 @@ class PatchV123UiTest {
     @Test
     fun studyPortrait_keepsItsWeightedCardWithoutScrollingTheSitting() {
         seed(3)
+        // Auto-play defaults to on and speaks each new card. On an image without a speech engine or a German
+        // voice that raises the voice-error banner by itself (it did on the CI "default" image), which is a
+        // different layout (DF-Q-007's banner case, covered below). Turn it off so this tests the no-banner case.
+        runBlocking { store.preferences.setAutoPlayEnabled(false) }
         val vm = StudyViewModel(
             database = database, vocabularyDao = database.vocabularyDao(), userStatsDao = database.userStatsDao(),
             activityDao = database.activityDao(), preferenceManager = store.preferences, ttsHelper = TTSHelper(context), srsEngine = SRSEngine()
         )
         host(380, 490) { StudyScreen(viewModel = vm) }
         assertTrue("study never showed a card", await { find { it.text().startsWith("Wort") } != null })
-        Thread.sleep(500)
+        Thread.sleep(1500)
+        val voiceErrors = listOf(R.string.tts_no_engine, R.string.tts_no_german, R.string.tts_playback_failed, R.string.tts_text_too_long).map { context.getString(it) }
+        assertTrue("a voice-error banner is showing, so this is not the no-banner layout", find { n -> voiceErrors.any { n.text() == it } } == null)
         val density = context.resources.displayMetrics.density
         val windowBottom = 490 * density
         val front = find { it.text().startsWith("Wort") }!!
@@ -171,6 +177,35 @@ class PatchV123UiTest {
         // The card sits above the grade buttons (weighted layout), not underneath them.
         assertTrue("the card overlaps the grade buttons", front.boundsInRoot.bottom <= find { it.text().contains(context.getString(R.string.study_good)) }!!.boundsInRoot.top)
         shot("study_portrait_490dp")
+    }
+
+    /** The same phone with a voice-error banner showing: the sitting scrolls, the card stays readable, every grade is reachable. */
+    @Test
+    fun studyPortrait_withVoiceErrorBanner_keepsCardReadableAndGradesReachable() {
+        seed(3)
+        runBlocking { store.preferences.setAutoPlayEnabled(false) }
+        val tts = TTSHelper(context)
+        val vm = StudyViewModel(
+            database = database, vocabularyDao = database.vocabularyDao(), userStatsDao = database.userStatsDao(),
+            activityDao = database.activityDao(), preferenceManager = store.preferences, ttsHelper = tts, srsEngine = SRSEngine()
+        )
+        host(380, 490) { StudyScreen(viewModel = vm) }
+        assertTrue("study never showed a card", await { find { it.text().startsWith("Wort") } != null })
+        val banner = context.getString(R.string.tts_text_too_long)
+        assertTrue("the voice-error banner never showed", await {
+            vm.speak("a".repeat(android.speech.tts.TextToSpeech.getMaxSpeechInputLength() + 1))
+            Thread.sleep(300)
+            find { it.text() == banner } != null
+        })
+        val density = context.resources.displayMetrics.density
+        val front = find { it.text().startsWith("Wort") }!!
+        assertTrue("the card front is only ${front.size.height / density} dp tall", front.size.height / density >= 24f && front.boundsInRoot.height > 0f)
+        scrollEverythingToTheEnd()
+        listOf(R.string.study_again, R.string.study_hard, R.string.study_good, R.string.study_easy).forEach { id ->
+            val n = find { it.text().contains(context.getString(id)) }
+            assertNotNull("no ${context.getString(id)} button in the tree", n)
+            assertTrue("${context.getString(id)} cannot be brought on screen: ${n!!.boundsInRoot}", n.boundsInRoot.height >= n.size.height - 0.5f && n.boundsInRoot.height > 0f)
+        }
     }
 
     private fun scrollEverythingToTheEnd() {
