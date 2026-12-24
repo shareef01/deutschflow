@@ -328,7 +328,10 @@
     <string name="speech_error_server">The speech service had a problem. Try again.</string>
     <string name="speech_error_timeout">No speech detected.</string>
     <string name="speech_error_language_unavailable">German speech isn\'t on this device yet. Accept the download Android offers, then try again.</string>
-    <string name="speech_error_language_unsupported">This device can\'t recognize this dialect. Try another one in Settings.</string>
+    <string name="speech_error_language_unsupported">This device can\'t recognize this dialect. Choose another one with the dialect button above.</string>
+    <string name="speech_error_language_downloading">Offline German speech is still downloading. Try again in a moment, or use Type mode.</string>
+    <string name="speech_error_language_not_installed">Offline German speech isn\'t installed on this device yet. Add German under Android Settings \u2192 System \u2192 Languages \u2192 Speech \u2192 On-device recognition, or use Type mode.</string>
+    <string name="speech_action_open_device_settings">Open device settings</string>
     <string name="speech_error_generic">Speech recognition failed. Try again.</string>
 
     <!-- Text to speech -->

@@ -86,6 +86,7 @@ fun TranscriptScreen(
     val suggestedWords by viewModel.suggestedWords.collectAsStateWithLifecycle()
     val grammarNotes by viewModel.grammarNotes.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    val errorOffersDeviceSettings by viewModel.errorOffersDeviceSettings.collectAsStateWithLifecycle()
     val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
     val aiError by viewModel.aiError.collectAsStateWithLifecycle()
     val aiErrorNeedsSettings by viewModel.aiErrorNeedsSettings.collectAsStateWithLifecycle()
@@ -168,6 +169,7 @@ fun TranscriptScreen(
             loadingWord = interrogatingWord,
             errorState = errorState ?: aiError ?: ttsError,
             errorNeedsAppSettings = errorState == null && aiError != null && aiErrorNeedsSettings,
+            errorOffersDeviceSettings = errorState != null && errorOffersDeviceSettings,
             rmsAmplitude = amplitude,
             dialect = selectedDialect,
             isFirstRun = isFirstRun,
@@ -183,6 +185,7 @@ fun TranscriptScreen(
                 )
             },
             onOpenAppSettings = onOpenAppSettings,
+            onOpenDeviceSettings = { openDeviceSpeechSettings(context) },
             onStartListening = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     viewModel.startListening()
@@ -257,6 +260,7 @@ private fun TranscriptContent(
     loadingWord: String?,
     errorState: String?,
     errorNeedsAppSettings: Boolean,
+    errorOffersDeviceSettings: Boolean,
     rmsAmplitude: State<Float>,
     dialect: String,
     isFirstRun: Boolean,
@@ -265,6 +269,7 @@ private fun TranscriptContent(
     permissionDenied: Boolean,
     onOpenSettings: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    onOpenDeviceSettings: () -> Unit,
     onStartListening: () -> Unit,
     onStopListening: () -> Unit,
     onWordClick: (String) -> Unit,
@@ -370,6 +375,17 @@ private fun TranscriptContent(
                                 {
                                     TextButton(onClick = onOpenAppSettings) {
                                         Text(stringResource(R.string.action_open_settings))
+                                    }
+                                }
+                            }
+                            errorOffersDeviceSettings -> {
+                                {
+                                    // Wraps rather than clips at large font scales; 48 dp is the floor for the target.
+                                    TextButton(
+                                        onClick = onOpenDeviceSettings,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text(stringResource(R.string.speech_action_open_device_settings))
                                     }
                                 }
                             }

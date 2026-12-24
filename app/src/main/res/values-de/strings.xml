@@ -323,7 +323,10 @@
     <string name="speech_error_server">Der Sprachdienst hatte ein Problem. Versuche es erneut.</string>
     <string name="speech_error_timeout">Keine Sprache erkannt.</string>
     <string name="speech_error_language_unavailable">Deutsche Spracherkennung ist noch nicht auf diesem Gerät. Bestätige den Download von Android und versuche es dann erneut.</string>
-    <string name="speech_error_language_unsupported">Dieses Gerät erkennt diesen Dialekt nicht. Wähle in den Einstellungen einen anderen.</string>
+    <string name="speech_error_language_unsupported">Dieses Gerät erkennt diesen Dialekt nicht. Wähle oben mit der Dialekt-Taste einen anderen.</string>
+    <string name="speech_error_language_downloading">Die deutsche Offline-Spracherkennung wird noch heruntergeladen. Versuche es gleich erneut oder wechsle zu „Tippen“.</string>
+    <string name="speech_error_language_not_installed">Die deutsche Offline-Spracherkennung ist auf diesem Gerät noch nicht installiert. Füge Deutsch unter Android-Einstellungen \u2192 System \u2192 Sprachen \u2192 Sprache \u2192 Geräteinterne Erkennung hinzu oder wechsle zu „Tippen“.</string>
+    <string name="speech_action_open_device_settings">Geräteeinstellungen öffnen</string>
     <string name="speech_error_generic">Spracherkennung fehlgeschlagen. Versuche es erneut.</string>
 
     <!-- Text to speech -->
