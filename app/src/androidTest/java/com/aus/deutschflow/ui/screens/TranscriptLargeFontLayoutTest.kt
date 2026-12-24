@@ -141,6 +141,10 @@ class TranscriptLargeFontLayoutTest {
             }
             android.util.Log.i("LFLAYOUT", "$tag hiddenAtRest=$hiddenAtRest viewportH=$viewportH")
             assertTrue("no scroll region found ($tag)", hiddenAtRest >= 0f)
+            // "Scrolled to the end" also holds for a region with no height at all, so its height is checked too.
+            if (!landscape && !keyboard) {
+                assertTrue("the dock leaves the transcript only ${viewportH / (dpi / 160f)} dp ($tag)", viewportH / (dpi / 160f) >= 48f)
+            }
             if (hiddenAtRest > 0.5f) {
                 // The text is never scaled down, so when it cannot all show at once the region must scroll all the
                 // way to its end (the viewport can be shorter than the subtitle itself at 200% font).

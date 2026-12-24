@@ -316,6 +316,11 @@ private fun TranscriptContent(
             imeVisible = WindowInsets.isImeVisible,
             typing = inputMode == InputMode.TYPE
         )
+        // Short AND narrow (a small phone at a large display size, or split screen): the one-row dock's
+        // half-width text column wrapped to a letter or two per line, and that tower of text took all
+        // the height, leaving the transcript and its error banner none.
+        val narrowRow = dockLayout == DockLayout.ROW &&
+            !oneRowDockHasRoomForText(maxWidth, LocalDensity.current.fontScale)
         Column(modifier = Modifier.fillMaxSize()) {
             if (dockLayout == DockLayout.TYPING_ONLY) {
                 // Only the field fits above the keyboard in landscape; the dialect and
@@ -581,13 +586,15 @@ private fun TranscriptContent(
                     // movableContentOf was tried and does not help: moving the field detaches
                     // its focus target all the same.
                     val stacked = dockLayout == DockLayout.STACKED
+                    // On a narrow screen the tabs go above the compact field, so its text has the full width.
+                    val tabsBeside = dockLayout == DockLayout.ROW && !narrowRow
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = if (stacked) Spacing.xs else 0.dp, bottom = if (stacked) Spacing.sm else 0.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (stacked) modeTabs(Modifier)
+                        if (stacked || narrowRow) modeTabs(Modifier)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -596,10 +603,10 @@ private fun TranscriptContent(
                                 .padding(vertical = if (dockLayout == DockLayout.ROW) Spacing.xs else 0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (dockLayout == DockLayout.ROW) modeTabs(Modifier.weight(1f))
+                            if (tabsBeside) modeTabs(Modifier.weight(1f))
                             Box(
                                 modifier = Modifier
-                                    .weight(if (dockLayout == DockLayout.ROW) 1.4f else 1f)
+                                    .weight(if (tabsBeside) DockControlWeight else 1f)
                                     .padding(
                                         horizontal = Spacing.md,
                                         vertical = if (stacked) Spacing.xs else 0.dp
@@ -648,8 +655,8 @@ private fun TranscriptContent(
                             modeTabs(Modifier.weight(1f))
                         }
                         Box(
-                            modifier = Modifier
-                                .weight(if (dockLayout == DockLayout.ROW) 1.4f else 1f)
+                            // Without its hint the microphone needs only its own width; the tabs get the rest.
+                            modifier = (if (narrowRow) Modifier else Modifier.weight(if (dockLayout == DockLayout.ROW) DockControlWeight else 1f))
                                 .padding(horizontal = Spacing.md),
                             contentAlignment = Alignment.Center
                         ) {
@@ -659,7 +666,8 @@ private fun TranscriptContent(
                                 isBusy = isBusy,
                                 onStartListening = onStartListening,
                                 onStopListening = onStopListening,
-                                compact = true
+                                compact = true,
+                                showHint = !narrowRow
                             )
                         }
                     }
@@ -673,7 +681,8 @@ private fun TranscriptContent(
  * The microphone, its recording pulse and the hint that goes with it.
  *
  * [compact] puts the hint beside the button rather than under it and trims the
- * halo, for the single-row dock.
+ * halo, for the single-row dock. [showHint] false leaves the button alone, for a dock too
+ * narrow for the words; the button carries its own label for accessibility services.
  */
 @Composable
 private fun SpeakControls(
@@ -682,7 +691,8 @@ private fun SpeakControls(
     isBusy: Boolean,
     onStartListening: () -> Unit,
     onStopListening: () -> Unit,
-    compact: Boolean = false
+    compact: Boolean = false,
+    showHint: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -791,8 +801,10 @@ private fun SpeakControls(
     if (compact) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             button()
-            Spacer(modifier = Modifier.width(Spacing.sm))
-            hintText()
+            if (showHint) {
+                Spacer(modifier = Modifier.width(Spacing.sm))
+                hintText()
+            }
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -841,6 +853,22 @@ private val CompactFieldHeight = 48.dp
 
 /** The recording pulse's room in the one-row dock; the stacked dock keeps 100dp. */
 private val CompactHaloSize = 88.dp
+
+/** The control's share of the one-row dock, against 1 for the mode tabs beside it. */
+private const val DockControlWeight = 1.4f
+
+/** Room for the longest word of the microphone hint at font scale 1, so it wraps between words and never inside one. */
+private val MinDockTextWidth = 72.dp
+
+/**
+ * Whether the one-row dock leaves its text a readable column beside the mode tabs. What is left of the
+ * control's share after its margins, the microphone's halo, the gap and the hint's own margins.
+ */
+internal fun oneRowDockHasRoomForText(availableWidth: Dp, fontScale: Float): Boolean {
+    val control = availableWidth * (DockControlWeight / (1f + DockControlWeight))
+    val text = control - Spacing.md * 2 - CompactHaloSize - Spacing.sm - Spacing.md * 2
+    return text >= MinDockTextWidth * fontScale
+}
 
 /**
  * A field for typed German and the button that sends it.

@@ -10,6 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -19,6 +21,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -115,10 +119,24 @@ class TranscriptSpeechSupportBannerTest {
     @Test fun notInstalled_font20_560() = bannerFits(560, 2.0f)
     @Test fun notInstalled_font15_560() = bannerFits(560, 1.5f)
 
-    private fun bannerFits(dpi: Int, fontScale: Float) {
-        launch(dpi, fontScale)
+    // The space a 1080x1920 screen at 560 dpi leaves inside the app's bars, whatever screen the test runs on.
+    // The one-row dock used to take all of it, leaving the transcript and this banner zero height.
+    @Test fun shortNarrowScreen_font10_speak() = bannerFits(560, 1.0f, shortNarrow = true)
+    @Test fun shortNarrowScreen_font15_speak() = bannerFits(560, 1.5f, shortNarrow = true)
+    @Test fun shortNarrowScreen_font20_speak() = bannerFits(560, 2.0f, shortNarrow = true)
+    @Test fun shortNarrowScreen_font10_type() = bannerFits(560, 1.0f, shortNarrow = true, typing = true)
+    @Test fun shortNarrowScreen_font15_type() = bannerFits(560, 1.5f, shortNarrow = true, typing = true)
+    @Test fun shortNarrowScreen_font20_type() = bannerFits(560, 2.0f, shortNarrow = true, typing = true)
+
+    private fun bannerFits(dpi: Int, fontScale: Float, shortNarrow: Boolean = false, typing: Boolean = false) {
+        launch(dpi, fontScale, shortNarrow)
+        if (typing) {
+            val type = context.getString(R.string.transcript_mode_type)
+            onMain { find { it.hasText(type) }!!.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke() }
+            assertTrue("typed field never appeared", await { find { it.config.getOrNull(SemanticsProperties.EditableText) != null } != null })
+        }
         answer(SupportResult.NotInstalledUnknownCatalog)
-        val tag = "dpi=$dpi font=$fontScale"
+        val tag = "dpi=$dpi font=$fontScale shortNarrow=$shortNarrow typing=$typing"
         val message = context.getString(R.string.speech_error_language_not_installed)
         val label = context.getString(R.string.speech_action_open_device_settings)
         assertTrue("banner message never appeared ($tag)", await { find { it.hasText(message) } != null })
@@ -173,7 +191,7 @@ class TranscriptSpeechSupportBannerTest {
             assertTrue("could not read the text layout of '$text' ($tag)", ok)
             assertFalse("'$text' is ellipsized over $lines lines ($tag)", ellipsized)
         }
-        android.util.Log.i("SPEECHBANNER", "$tag button=${touch.width / density}x${touch.height / density} dp scrolls=$scrolls")
+        android.util.Log.i("SPEECHBANNER", "$tag button=${touch.width / density}x${touch.height / density} dp scrolls=$scrolls $diag")
     }
 
     @Test
@@ -223,16 +241,19 @@ class TranscriptSpeechSupportBannerTest {
 
     // ---- harness ----
 
-    private fun launch(dpi: Int, fontScale: Float) {
+    private fun launch(dpi: Int, fontScale: Float, shortNarrow: Boolean = false) {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity { activity ->
             activityRef = activity
+            WindowCompat.setDecorFitsSystemWindows(activity.window, false) // like the app: the bars are counted below, once
             activity.setContent {
                 DeutschflowTheme {
                     CompositionLocalProvider(LocalDensity provides Density(dpi / 160f, fontScale)) {
-                        // No stand-in chrome (unlike TranscriptLargeFontLayoutTest): that padding is about 200 dp,
-                        // which at 560 dpi on a 1080x1920 screen leaves the scroll region zero height, so the
-                        // banner could never be on screen. The banner needs the screen, not the app's chrome.
-                        Box(Modifier.fillMaxSize()) {
+                        // The app's real chrome with 3-button navigation: status bar 24 + title bar 64 above,
+                        // navigation bar 80 + system navigation 48 below. The banner has to work inside it.
+                        Box(
+                            if (shortNarrow) Modifier.size((1080 / 3.5f).dp, (1920 / 3.5f - 216).dp)
+                            else Modifier.fillMaxSize().padding(top = 88.dp, bottom = 128.dp)
+                        ) {
                             TranscriptScreen(viewModel = viewModel)
                         }
                     }
