@@ -243,9 +243,18 @@ class TranscriptKeyboardFocusTest {
         assertTrue("text not applied", await { fieldText() == text })
     }
 
+    /**
+     * Asks again until the selection holds. The keyboard is starting up at this point, and an edit it
+     * sends before Compose has recomposed with the new selection (setComposingRegion, finishComposingText)
+     * is worked out from the old state and puts the caret back. That is setup noise, not what these tests
+     * check: what happens to the selection after this is still asserted without retries.
+     */
     private fun setSelection(start: Int, end: Int) {
-        onMain { fieldNode()!!.config.getOrNull(SemanticsActions.SetSelection)!!.action!!.invoke(start, end, true) }
-        assertTrue("selection not applied", await { fieldSelection() == TextRange(start, end) })
+        val wanted = TextRange(start, end)
+        assertTrue("selection not applied", await {
+            onMain { fieldNode()!!.config.getOrNull(SemanticsActions.SetSelection)!!.action!!.invoke(start, end, true) }
+            await(1_000) { fieldSelection() == wanted }
+        })
     }
 
     private fun fieldNode(): SemanticsNode? {
