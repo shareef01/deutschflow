@@ -6,13 +6,15 @@ import android.content.Intent
 import android.provider.Settings
 
 /**
- * Where "Open device settings" goes, most specific first: voice input settings, then language settings,
- * then the Settings app itself. Vendors differ in which of these they implement, so the first one that
- * resolves wins.
+ * Where "Open device settings" goes: language settings, then voice input settings, then the Settings app
+ * itself. Vendors differ in which of these they implement, so the first one that resolves wins.
+ *
+ * Language settings come first because they lead to Speech > On-device recognition, where German is added.
+ * On a Pixel 7 (Android 17) the voice input action opens "Default digital assistant app", a dead end.
  */
 internal val DEVICE_SPEECH_SETTINGS_ACTIONS: List<String> = listOf(
-    Settings.ACTION_VOICE_INPUT_SETTINGS,
     Settings.ACTION_LOCALE_SETTINGS,
+    Settings.ACTION_VOICE_INPUT_SETTINGS,
     Settings.ACTION_SETTINGS
 )
 
