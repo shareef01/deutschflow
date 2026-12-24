@@ -229,9 +229,13 @@ class TranscriptLargeFontLayoutTest {
         assertTrue("text not applied", await { fieldText() == text })
     }
 
+    /** Asks again until the selection holds; see TranscriptKeyboardFocusTest.setSelection for why. */
     private fun setSelection(start: Int, end: Int) {
-        onMain { fieldNode()!!.config.getOrNull(SemanticsActions.SetSelection)!!.action!!.invoke(start, end, true) }
-        assertTrue("selection not applied", await { fieldSelection() == TextRange(start, end) })
+        val wanted = TextRange(start, end)
+        assertTrue("selection not applied", await {
+            onMain { fieldNode()!!.config.getOrNull(SemanticsActions.SetSelection)!!.action!!.invoke(start, end, true) }
+            await(1_000) { fieldSelection() == wanted }
+        })
     }
 
     private fun fieldNode(): SemanticsNode? {
