@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FOLLOW_THRESHOLD_PX,
   MAX_SETTLE_FRAMES,
+  hasLeftEnd,
   isAtBottom,
   settleScrollToEnd,
   shouldFollowConversation,
@@ -84,6 +85,33 @@ describe("shouldFollowConversation", () => {
     for (let i = 0; i < 10; i++) {
       expect(shouldFollowConversation(reading)).toBe(false);
     }
+  });
+});
+
+describe("hasLeftEnd", () => {
+  // The end was last at 1000 (content 1600, viewport 600).
+  it("is true for a reader who scrolls up, however soon after a follow", () => {
+    expect(hasLeftEnd(at(0), 1000)).toBe(true);
+    expect(hasLeftEnd(at(1000 - (FOLLOW_THRESHOLD_PX + 1)), 1000)).toBe(true);
+  });
+
+  it("is true for a reader who scrolls up while the list grows", () => {
+    expect(hasLeftEnd(at(700, 1900), 1000)).toBe(true);
+  });
+
+  it("is false for the app's own scroll reported after the list has grown", () => {
+    expect(hasLeftEnd(at(1000, 1900), 1000)).toBe(false);
+    // Fractional offsets can round differently between reads.
+    expect(hasLeftEnd(at(999.5, 1900), 1000)).toBe(false);
+  });
+
+  it("is false within the slack of the end", () => {
+    expect(hasLeftEnd(at(1000 - FOLLOW_THRESHOLD_PX), 1000)).toBe(false);
+  });
+
+  it("is false when shrinking content moves the viewport up to the new end", () => {
+    expect(hasLeftEnd(at(700, 1300), 1000)).toBe(false);
+    expect(hasLeftEnd(at(0, 200), 1000)).toBe(false);
   });
 });
 
