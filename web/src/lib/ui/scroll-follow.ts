@@ -49,6 +49,21 @@ export function shouldFollowConversation(
   return isAtBottom(metrics, threshold);
 }
 
+/**
+ * Whether the reader has scrolled up, away from the end.
+ *
+ * "Not at the end" is not enough: a list that grows leaves the viewport short of the
+ * end without anyone touching it. Growth never moves the viewport up, though, so only
+ * an offset above the one where the end last was is the reader's doing. (Content that
+ * shrinks does move it up, but leaves it at the end.)
+ *
+ * @param endOffset the `scrollTop` at which the viewport last showed the end.
+ */
+export function hasLeftEnd(metrics: ScrollMetrics, endOffset: number): boolean {
+  // One pixel of slack: browsers may round a fractional offset between reads.
+  return !isAtBottom(metrics) && metrics.scrollTop < endOffset - 1;
+}
+
 /** The parts of a scroll container this needs. Structural, so it can be faked. */
 export interface ScrollBoxLike {
   clientHeight: number;
@@ -68,9 +83,8 @@ export const MAX_SETTLE_FRAMES = 8;
  * conversation and the next turn appeared to yank them to the bottom.
  *
  * @param schedule runs the next attempt after a frame (`requestAnimationFrame`).
- * @param onApplied called once the scroll has actually been applied — the caller
- *   needs to know *when*, not just whether, so it can keep ignoring its own
- *   scroll echo until the sequence is over.
+ * @param onApplied called once the scroll has actually been applied, which may be
+ *   some frames later, so the caller can record where the end is.
  * @returns true once the scroll has been applied.
  */
 export function settleScrollToEnd(

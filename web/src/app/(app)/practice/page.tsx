@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePractice } from "@/hooks/usePractice";
 import { useRoleplay } from "@/hooks/useRoleplay";
 import { useI18n } from "@/hooks/useI18n";
@@ -12,7 +12,7 @@ import { PRACTICE_FEEDBACK_KEYS } from "@/lib/scoring";
 
 import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { ROLEPLAY_SCENARIOS, findRoleplayScenario } from "@/lib/ai/scenarios";
-import { settleScrollToEnd, shouldFollowConversation } from "@/lib/ui/scroll-follow";
+import { hasLeftEnd, settleScrollToEnd, shouldFollowConversation } from "@/lib/ui/scroll-follow";
 
 export default function PracticePage() {
   const [selectedTab, setSelectedTab] = useState<"repetition" | "roleplay">("repetition");
@@ -238,16 +238,15 @@ function RoleplayMode({ roleplay }: { roleplay: Roleplay }) {
     const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
     /**
-     * True while this component itself is moving the viewport.
+     * The offset at which the reader was last at the end, by their own scroll or ours.
      *
-     * `scroll` events do not say who caused them, so the follow-scroll's own
-     * assignment echoed back as a "the user scrolled" event: it fired while the
-     * list was between two heights, measured the reader as away from the bottom,
-     * cleared the pin, and stopped following. Held for the whole settle sequence
-     * and released two frames after it lands — long enough for the echo, far too
-     * short for a real scroll of the user's own to be missed.
+     * `scroll` events do not say who caused them, and ours can arrive after the list
+     * has grown again, when it looks like a reader who left. Position tells them
+     * apart: our own event never reports an offset above this one, and a reader
+     * scrolling up always does. Ignoring events for a few frames instead lost a
+     * reader who scrolled up in that moment, and the next turn pulled them back down.
      */
-    const suppressPinUpdate = useRef(false);
+    const endOffset = useRef(0);
 
     const metricsOf = (el: HTMLDivElement) => ({
         scrollTop: el.scrollTop,
@@ -255,33 +254,38 @@ function RoleplayMode({ roleplay }: { roleplay: Roleplay }) {
         clientHeight: el.clientHeight,
     });
 
-    const releaseSuppressionAfterEcho = useCallback(() => {
-        requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-                suppressPinUpdate.current = false;
-            })
-        );
-    }, []);
-
     /** Brings the conversation's end into view, once the pane has a layout box. */
     const followToEnd = useCallback(() => {
         const el = scrollRef.current;
         if (!el) return;
-        suppressPinUpdate.current = true;
-        const applied = settleScrollToEnd(el, requestAnimationFrame, releaseSuppressionAfterEcho);
-        // If it could not apply within the retry budget the pane is not
-        // scrollable at all, so there is no echo to suppress.
-        if (!applied) releaseSuppressionAfterEcho();
-    }, [releaseSuppressionAfterEcho]);
+        settleScrollToEnd(el, requestAnimationFrame, () => {
+            endOffset.current = el.scrollTop;
+        });
+    }, []);
 
-    const handleScroll = () => {
+    /** Works out from the current offset whether the reader is still at the end. */
+    const readPosition = () => {
         const el = scrollRef.current;
-        if (!el) return;
-        if (suppressPinUpdate.current) return;
-        const atBottom = shouldFollowConversation(metricsOf(el));
-        pinnedToBottom.current = atBottom;
-        if (atBottom) setShowJumpToLatest(false);
+        // No layout box while the other tab is open: nothing to learn, keep the answer.
+        if (!el || el.clientHeight === 0) return;
+        const metrics = metricsOf(el);
+        if (shouldFollowConversation(metrics)) {
+            // Capped, because iOS reports offsets past the end while it bounces.
+            endOffset.current = Math.min(metrics.scrollTop, metrics.scrollHeight - metrics.clientHeight);
+            pinnedToBottom.current = true;
+            setShowJumpToLatest(false);
+        } else if (hasLeftEnd(metrics, endOffset.current)) {
+            pinnedToBottom.current = false;
+        }
     };
+
+    /**
+     * Read after every commit too, not only on `scroll`, whose event comes a frame late.
+     * A commit that shortens the list moves the end up, which has to be noted before
+     * the next one lengthens it; and a reader who has just scrolled up must be noticed
+     * before the effect below decides whether to follow.
+     */
+    useLayoutEffect(readPosition);
 
     const scrollToLatest = () => {
         pinnedToBottom.current = true;
@@ -301,7 +305,7 @@ function RoleplayMode({ roleplay }: { roleplay: Roleplay }) {
      * scrolled away, and one who has gets a "jump to latest" affordance instead of
      * losing their place.
      *
-     * The decision comes from `pinnedToBottom`, which `handleScroll` keeps up to
+     * The decision comes from `pinnedToBottom`, which `readPosition` keeps up to
      * date from the position the reader *chose*. Re-measuring here would be wrong,
      * not merely redundant: by the time this runs the new message has already grown
      * the list, so a reader who was at the bottom is now 200px away from it and
@@ -387,7 +391,7 @@ function RoleplayMode({ roleplay }: { roleplay: Roleplay }) {
 
             <div
                 ref={scrollRef}
-                onScroll={handleScroll}
+                onScroll={readPosition}
                 role="log"
                 aria-live="polite"
                 aria-label={t("roleplay.tab")}
