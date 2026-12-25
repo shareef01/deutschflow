@@ -8,6 +8,9 @@ import { foldGerman } from "@/lib/scoring";
  * umlauts ("madchen"). Each is compared against the same form of the text, so
  * any of them finds the word. "ß" becomes "ss" in both folds: nobody types
  * "strase" for "Straße".
+ *
+ * Loanword accents (é, ï, ç, ñ) go last, after the German folds have used up
+ * ä/ö/ü, so "cafe" finds "Café". Mirrors Android's GermanSearch.kt (DF-Q-001).
  */
 function stripUmlauts(text: string): string {
   return text
@@ -17,7 +20,9 @@ function stripUmlauts(text: string): string {
     .replaceAll("ö", "o")
     .replaceAll("ü", "u")
     .replaceAll("ß", "ss")
-    .replaceAll(/['’]/g, "");
+    .replaceAll(/['’]/g, "")
+    .normalize("NFD")
+    .replace(/\p{Mn}+/gu, "");
 }
 
 /** A query folded once, so a list filter doesn't re-fold it per row. */

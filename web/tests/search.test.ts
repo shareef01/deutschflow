@@ -35,6 +35,47 @@ describe("German search matching", () => {
     expect(finds("schon", "schön")).toBe(true);
   });
 
+  // DF-Q-001: ported from Android's GermanSearchTest, so both apps find the same words.
+  it("finds loanwords typed without their accents", () => {
+    expect(finds("das Café", "cafe")).toBe(true);
+    expect(finds("naïve Frage", "naive")).toBe(true);
+    expect(finds("mein Résumé", "resume")).toBe(true);
+    expect(finds("el niño", "nino")).toBe(true);
+    expect(finds("français", "francais")).toBe(true);
+  });
+
+  it("finds loanwords typed with their accents too", () => {
+    expect(finds("das Café", "café")).toBe(true);
+    expect(finds("das Café", "CAFÉ")).toBe(true);
+    expect(finds("das Cafe", "café")).toBe(true);
+    expect(finds("naïve Frage", "naïve")).toBe(true);
+  });
+
+  it("folds accents on decomposed input as well", () => {
+    // "e" + U+0301 (combining acute) is how some keyboards and imports spell é.
+    expect(finds("das Cafe\u0301", "cafe")).toBe(true);
+    expect(finds("das Café", "cafe\u0301")).toBe(true);
+    // Marks inside the word: a plain substring match can't find these by luck.
+    expect(finds("mein Re\u0301sume\u0301", "resume")).toBe(true);
+    expect(finds("nai\u0308ve Frage", "naive")).toBe(true);
+  });
+
+  it("keeps the German rules intact while folding accents", () => {
+    expect(finds("das Mädchen", "madchen")).toBe(true);
+    expect(finds("das Mädchen", "maedchen")).toBe(true);
+    expect(finds("die Straße", "strasse")).toBe(true);
+    expect(finds("die Strasse", "straße")).toBe(true);
+    expect(finds("Käse und Café", "kase")).toBe(true);
+    expect(finds("don't", "dont")).toBe(true);
+    expect(finds("don’t", "dont")).toBe(true);
+  });
+
+  it("does not match unrelated words because of accent folding", () => {
+    expect(finds("das Café", "cafeteria")).toBe(false);
+    expect(finds("naïve", "naive2")).toBe(false);
+    expect(finds("die Tür", "tor")).toBe(false);
+  });
+
   it("treats a blank query as no filter", () => {
     expect(prepareGermanQuery("   ")).toBeNull();
   });
