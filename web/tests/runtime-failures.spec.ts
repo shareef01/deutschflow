@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { typeSentence } from "./helpers/typed-sentence";
 import { readFileSync } from "node:fs";
 
 /**
@@ -44,7 +45,7 @@ const okBody = JSON.stringify({
 
 async function translate(page: Page) {
   await page.goto("/transcript");
-  await page.getByLabel("Type a German sentence", { exact: true }).fill("Guten Morgen");
+  await typeSentence(page, "Guten Morgen");
   await page.getByRole("button", { name: "Translate", exact: true }).click();
 }
 
