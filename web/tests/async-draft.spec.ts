@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { typeSentence } from "./helpers/typed-sentence";
 
 /**
  * Round 4 (P1): ordering and lifetime of translation requests against the production
@@ -50,12 +51,34 @@ test.describe("typed input", () => {
     });
   });
 
+  test("typeSentence survives a page whose scripts start late", async ({ page }) => {
+    const g = gatedGroq(page);
+    await configure(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/_next/static/**/*.js", async (route) => { await held; await route.continue(); });
+    await page.goto("/transcript", { waitUntil: "domcontentloaded" });
+
+    const typing = typeSentence(page, "Guten Morgen");
+    const input = page.getByLabel("Type a German sentence", { exact: true });
+    // Typed into the server's HTML: the field shows it, but the app does not have it.
+    await expect(input).toHaveValue("Guten Morgen");
+    await expect(page.getByRole("button", { name: "Translate", exact: true })).toBeDisabled();
+    release();
+    await typing;
+
+    await input.press("Enter");
+    await expect.poll(() => g.pending.length).toBe(1);
+    expect(g.pending[0].text).toContain("Guten Morgen");
+    g.pending[0].release("Good morning");
+    await expect(page.getByText("Good morning", { exact: true })).toBeVisible();
+  });
+
   test("a second submit while a request is in flight is impossible and sends one request", async ({ page }) => {
     const g = gatedGroq(page);
     await configure(page);
     await page.goto("/transcript");
-    const input = page.getByLabel("Type a German sentence", { exact: true });
-    await input.fill("Guten Morgen");
+    const input = await typeSentence(page, "Guten Morgen");
     await input.press("Enter");
     await expect(input).toBeDisabled();
     await expect.poll(() => g.pending.length).toBe(1);
@@ -72,7 +95,7 @@ test.describe("typed input", () => {
     const g = gatedGroq(page);
     await configure(page);
     await page.goto("/transcript");
-    await page.getByLabel("Type a German sentence", { exact: true }).fill("Guten Abend");
+    await typeSentence(page, "Guten Abend");
     await page.getByRole("button", { name: "Translate", exact: true }).click();
     await expect.poll(() => g.pending.length).toBe(1);
     await page.getByRole("link", { name: "Library", exact: true }).click();

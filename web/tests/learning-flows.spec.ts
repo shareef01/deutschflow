@@ -1,4 +1,5 @@
 import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
+import { typeSentence } from "./helpers/typed-sentence";
 import { test, expect, type Page } from "@playwright/test";
 
 // Mocked Groq answers must reach the page on WebKit, where a controlling service worker bypasses page.route.
@@ -45,7 +46,7 @@ test("typed translation stays visible, saves its source, and passes CEFR to word
   });
   await configure(page);
   await page.goto("/transcript");
-  await page.getByLabel("Type a German sentence", { exact: true }).fill("Guten Morgen");
+  await typeSentence(page, "Guten Morgen");
   await page.getByRole("button", { name: "Translate", exact: true }).click();
   await expect(page.getByText("Good morning", { exact: true })).toBeVisible();
   await expect(page.getByRole("status").getByText("Guten Morgen", { exact: true })).toBeVisible();

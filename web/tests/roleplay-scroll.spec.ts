@@ -24,7 +24,11 @@ const LONG_REPLY =
 
 async function configureKey(page: Page) {
   await page.goto("/settings");
-  await page.getByLabel("Groq API key", { exact: true }).fill("audit-scroll-key");
+  // Filling before the page has hydrated is lost on slower engines; retry until Save enables.
+  await expect(async () => {
+    await page.getByLabel("Groq API key", { exact: true }).fill("audit-scroll-key");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "OK", exact: true }).click();
 }
