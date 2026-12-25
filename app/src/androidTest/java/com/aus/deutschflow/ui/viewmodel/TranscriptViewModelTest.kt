@@ -543,12 +543,18 @@ class TranscriptViewModelTest {
         val vm = viewModelWith(translator)
         val first = requireNotNull(vm.submitTypedRequest("Guten Morgen"))
         assertEquals(TranscriptViewModel.TypedOutcome.FAILED, typedResultFor(vm, first)!!.outcome)
-        withTimeout(5_000) { vm.isBusy.first { !it } }
 
         translator.gates.clear(); translator.answer("Guten Morgen", "Good morning")
-        val retry = requireNotNull(vm.submitTypedRequest("Guten Morgen"))
+        // FAILED is published just before the request stops being busy, and a submit in between is
+        // refused. isBusy cannot be waited on here: with nobody collecting it, it reads as its
+        // initial false. So submit until accepted; a refused submit changes nothing.
+        var retry: String? = null
+        assertTrue("the retry was never accepted", awaitCondition {
+            retry = vm.submitTypedRequest("Guten Morgen")
+            retry != null
+        })
         assertTrue("a retry is a new request", retry != first)
-        assertEquals(TranscriptViewModel.TypedOutcome.SUCCEEDED, typedResultFor(vm, retry)!!.outcome)
+        assertEquals(TranscriptViewModel.TypedOutcome.SUCCEEDED, typedResultFor(vm, retry!!)!!.outcome)
     }
 
     @Test
