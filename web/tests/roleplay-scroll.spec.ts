@@ -1,4 +1,5 @@
 ﻿import { expect, test, type Page } from "@playwright/test";
+import { clickWhenLive } from "./helpers/early-clicks";
 import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
 
 /**
@@ -52,7 +53,7 @@ async function openRoleplay(page: Page) {
     delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
   });
   await page.goto("/practice");
-  await page.getByRole("tab", { name: "Roleplay" }).click();
+  await clickWhenLive(page.getByRole("tab", { name: "Roleplay" }));
 }
 
 const geometry = (page: Page) =>

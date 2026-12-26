@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { typeSentence } from "./helpers/typed-sentence";
+import { clickWhenLive } from "./helpers/early-clicks";
 import { readFileSync } from "node:fs";
 
 /**
@@ -158,7 +159,7 @@ test("export then repeated restore keeps exactly one card and reports success", 
   await page.goto("/settings");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export unencrypted backup", exact: true }).click(),
+    clickWhenLive(page.getByRole("button", { name: "Export unencrypted backup", exact: true })),
   ]);
   const path = testInfo.outputPath("backup.json");
   await download.saveAs(path);
