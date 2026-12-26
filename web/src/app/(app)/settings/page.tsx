@@ -335,7 +335,12 @@ export default function SettingsPage() {
       <div className="glass-surface">
         <div className="flex items-center justify-between p-4">
           <span className="text-body-large font-medium">{t("settings.autoplay")}</span>
-          <GlassSwitch checked={isAutoPlayEnabled} onChange={setAutoPlayEnabled} label={t("settings.autoplay")} />
+          <GlassSwitch
+            checked={isAutoPlayEnabled ?? true}
+            disabled={isAutoPlayEnabled === undefined}
+            onChange={setAutoPlayEnabled}
+            label={t("settings.autoplay")}
+          />
         </div>
       </div>
       <p className="mt-2 px-1 text-label-medium text-on-surface-variant">

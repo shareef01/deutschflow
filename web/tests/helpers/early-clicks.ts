@@ -9,19 +9,26 @@ import { expect, type Locator, type Page } from "@playwright/test";
  */
 
 /**
- * Waits until React has taken over a control, then clicks it once.
+ * Waits until React has taken over a control.
  *
- * For controls that must not be clicked twice: a switch would flip back, an export would
- * download again. React marks each element it owns with a "__reactProps$..." key. That is
- * internal to React; if it is ever renamed, this times out instead of passing wrongly.
+ * React marks each element it owns with a "__reactProps$..." key. That is internal to
+ * React; if it is ever renamed, this times out instead of passing wrongly.
  */
-export async function clickWhenLive(target: Locator) {
+export async function waitUntilLive(target: Locator) {
   await expect
     .poll(() => target.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps$"))), {
       message: "React has taken over the control",
       timeout: 15_000,
     })
     .toBe(true);
+}
+
+/**
+ * Waits until React has taken over a control, then clicks it once. For controls that must
+ * not be clicked twice: a switch would flip back, an export would download again.
+ */
+export async function clickWhenLive(target: Locator) {
+  await waitUntilLive(target);
   await target.click();
 }
 

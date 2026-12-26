@@ -14,10 +14,13 @@ export function GlassSwitch({
   checked,
   onChange,
   label,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
+  /** Set while `checked` is not known yet: a click would save the opposite of a guess. */
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -25,6 +28,7 @@ export function GlassSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       className="press-scale flex h-11 w-12 shrink-0 items-center justify-center"
     >

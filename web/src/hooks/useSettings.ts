@@ -9,8 +9,8 @@ import {
 } from "@/lib/db/repository";
 import {
   deleteApiKey,
+  getAutoPlay,
   getEncryptedApiKey,
-  observeAutoPlay,
   observeDialect,
   saveApiKey as persistApiKey,
   setAutoPlay,
@@ -49,7 +49,9 @@ export function useSettings() {
   const stats = useLive(() => observeUserStats(db), []);
   const encryptedKey = useLive(() => getEncryptedApiKey(db), []);
   const selectedDialect = useDialect();
-  const autoPlayRow = useLive(() => observeAutoPlay(db), []);
+  // Undefined until the saved value has loaded. A toggle writes the opposite of what it
+  // shows, so it must not act on a guess.
+  const isAutoPlayEnabled = useLive(() => getAutoPlay(db), []);
 
   const [isPersisted, setIsPersisted] = useState<boolean | null>(null);
   const [isPersistenceSupported, setIsPersistenceSupported] = useState(false);
@@ -182,8 +184,6 @@ export function useSettings() {
   const xp = stats?.xp ?? 0;
   const streak = currentStreak(stats);
   const hasApiKey = encryptedKey !== undefined;
-
-  const isAutoPlayEnabled = autoPlayRow ? autoPlayRow.value === "true" : true;
 
   const saveApiKey = useCallback(async (apiKey: string): Promise<TKey> => {
     try {
