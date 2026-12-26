@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { TEST_PASSWORD } from "./global-setup";
-import { openAddWord, switchToGerman } from "./helpers/early-clicks";
+import { clickWhenLive, openAddWord, switchToGerman } from "./helpers/early-clicks";
 
 /**
  * Smoke suite: the five tab routes load, the bottom bar becomes a rail at the
@@ -122,6 +122,19 @@ test.describe("a click before the page's scripts have run", () => {
     release();
     await switching;
     await expect(german).toBeChecked();
+  });
+
+  test("clickWhenLive waits, then clicks exactly once", async ({ page }) => {
+    const release = await gotoWithoutScripts(page, "/settings");
+    const autoplay = page.getByRole("switch", { name: "Auto-play German audio", exact: true });
+    await autoplay.click();
+    await expect(autoplay).toHaveAttribute("aria-checked", "true");
+
+    const clicking = clickWhenLive(autoplay);
+    release();
+    await clicking;
+    // One click turns it off; a second would turn it back on.
+    await expect(autoplay).toHaveAttribute("aria-checked", "false");
   });
 });
 
@@ -275,7 +288,7 @@ test("a dialog gives focus to itself, not to its dismiss backdrop", async ({ pag
   // "Dismiss, button" to a screen reader and the first Enter cancelled it. This
   // dialog is the one to check: it has no autoFocus field to mask the bug.
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Clear all progress" }).click();
+  await clickWhenLive(page.getByRole("button", { name: "Clear all progress" }));
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();

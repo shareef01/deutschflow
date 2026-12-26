@@ -1,6 +1,7 @@
 import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
 import { typeSentence } from "./helpers/typed-sentence";
 import { test, expect, type Page } from "@playwright/test";
+import { clickWhenLive } from "./helpers/early-clicks";
 
 // Mocked Groq answers must reach the page on WebKit, where a controlling service worker bypasses page.route.
 test.use({ serviceWorkers: "block" });
@@ -21,7 +22,7 @@ async function configure(page: Page) {
 
 test("the transcript example prefills and focuses the typed input", async ({ page }) => {
   await page.goto("/transcript");
-  await page.getByRole("button", { name: "Use this example" }).click();
+  await clickWhenLive(page.getByRole("button", { name: "Use this example" }));
   const input = page.getByRole("textbox", { name: "Type a German sentence" });
   await expect(input).toHaveValue("Ich hätte gern einen Kaffee.");
   await expect(input).toBeFocused();
@@ -90,7 +91,7 @@ test("roleplay respects autoplay for both opening and continuation", async ({ pa
   await autoplay.click();
   await expect(autoplay).toHaveAttribute("aria-checked", "false");
   await page.goto("/practice");
-  await page.getByRole("tab", { name: "Roleplay", exact: true }).click();
+  await clickWhenLive(page.getByRole("tab", { name: "Roleplay", exact: true }));
   await expect(page.getByText("Antwort 1", { exact: true })).toBeVisible();
   await page.getByPlaceholder("Type your message in German…").fill("Hallo");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -99,10 +100,10 @@ test("roleplay respects autoplay for both opening and continuation", async ({ pa
   expect(await page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken)).toEqual([]);
   // Switching the preference back on applies to the next response in the restored conversation.
   await page.goto("/settings");
-  await page.getByRole("switch", { name: "Auto-play German audio", exact: true }).click();
+  await clickWhenLive(page.getByRole("switch", { name: "Auto-play German audio", exact: true }));
   await expect(page.getByRole("switch", { name: "Auto-play German audio", exact: true })).toHaveAttribute("aria-checked", "true");
   await page.goto("/practice");
-  await page.getByRole("tab", { name: "Roleplay", exact: true }).click();
+  await clickWhenLive(page.getByRole("tab", { name: "Roleplay", exact: true }));
   await page.getByPlaceholder("Type your message in German…").fill("Danke");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken)).toEqual(["Antwort 3"]);

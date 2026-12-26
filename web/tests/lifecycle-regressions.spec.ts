@@ -1,5 +1,6 @@
 import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
 import { test, expect, type Page } from "@playwright/test";
+import { clickWhenLive } from "./helpers/early-clicks";
 
 // Mocked Groq answers must reach the page on WebKit, where a controlling service worker bypasses page.route.
 test.use({ serviceWorkers: "block" });
@@ -35,7 +36,7 @@ for (const mode of ["transcript", "transcript-type", "repetition", "roleplay"] a
       } });
     });
     await page.goto(isTranscript ? "/transcript" : "/practice");
-    if (mode === "roleplay") await page.getByRole("tab", { name: "Roleplay", exact: true }).click();
+    if (mode === "roleplay") await clickWhenLive(page.getByRole("tab", { name: "Roleplay", exact: true }));
     const buttonName = isTranscript ? "Start recording" : mode === "roleplay" ? "Speak to Reply" : "Speak";
     await page.getByRole("button", { name: buttonName, exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __micAudit: { requests: number } }).__micAudit.requests)).toBe(1);

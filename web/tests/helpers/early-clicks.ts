@@ -1,11 +1,29 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * First clicks on a freshly loaded page.
  *
  * These controls are in the server's HTML, so they can be clicked before React has
- * taken over the page. That click is lost, so retry until the app has reacted.
+ * taken over the page. That click is lost, so retry until the app has reacted, or wait
+ * until the control is live where a second click would do harm.
  */
+
+/**
+ * Waits until React has taken over a control, then clicks it once.
+ *
+ * For controls that must not be clicked twice: a switch would flip back, an export would
+ * download again. React marks each element it owns with a "__reactProps$..." key. That is
+ * internal to React; if it is ever renamed, this times out instead of passing wrongly.
+ */
+export async function clickWhenLive(target: Locator) {
+  await expect
+    .poll(() => target.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps$"))), {
+      message: "React has taken over the control",
+      timeout: 15_000,
+    })
+    .toBe(true);
+  await target.click();
+}
 
 /** Opens the "Add a word" dialog on the Library screen. */
 export async function openAddWord(page: Page) {

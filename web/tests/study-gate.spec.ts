@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openAddWord } from "./helpers/early-clicks";
+import { clickWhenLive, openAddWord } from "./helpers/early-clicks";
 
 /**
  * Flashcard interaction regressions.
@@ -20,7 +20,7 @@ async function seedWord(page: Page, german: string, english: string) {
 
 async function openStudy(page: Page) {
   await page.goto("/study");
-  await page.getByRole("tab", { name: /flashcards/i }).click();
+  await clickWhenLive(page.getByRole("tab", { name: /flashcards/i }));
   await expect(page.getByRole("button", { name: /show the translation/i })).toBeVisible();
 }
 

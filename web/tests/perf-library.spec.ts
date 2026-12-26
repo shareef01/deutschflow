@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { clickWhenLive } from "./helpers/early-clicks";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -68,7 +69,7 @@ for (const cards of [1_000, 10_000]) {
     const e0 = Date.now();
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 240_000 }),
-      page.getByRole("button", { name: "Export unencrypted backup", exact: true }).click(),
+      clickWhenLive(page.getByRole("button", { name: "Export unencrypted backup", exact: true })),
     ]);
     const out = testInfo.outputPath("export.json");
     await download.saveAs(out);
