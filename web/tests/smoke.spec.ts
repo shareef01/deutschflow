@@ -126,15 +126,16 @@ test.describe("a click before the page's scripts have run", () => {
 
   test("clickWhenLive waits, then clicks exactly once", async ({ page }) => {
     const release = await gotoWithoutScripts(page, "/settings");
-    const autoplay = page.getByRole("switch", { name: "Auto-play German audio", exact: true });
-    await autoplay.click();
-    await expect(autoplay).toHaveAttribute("aria-checked", "true");
+    // Its name changes with its state, so match both.
+    const reveal = page.getByRole("button", { name: /^(Show|Hide) API key$/ });
+    await reveal.click();
+    await expect(reveal).toHaveAccessibleName("Show API key");
 
-    const clicking = clickWhenLive(autoplay);
+    const clicking = clickWhenLive(reveal);
     release();
     await clicking;
-    // One click turns it off; a second would turn it back on.
-    await expect(autoplay).toHaveAttribute("aria-checked", "false");
+    // One click shows the key; a second would hide it again.
+    await expect(reveal).toHaveAccessibleName("Hide API key");
   });
 });
 
