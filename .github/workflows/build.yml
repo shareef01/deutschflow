@@ -148,6 +148,38 @@ jobs:
           if-no-files-found: ignore
 
 
+  # GitHub cannot read the Kotlin DSL and version catalog on its own, so without this
+  # job the dependency graph holds no Android packages and Dependabot never alerts on
+  # them. Runs on main only: it needs contents: write, and main is reviewed code. It does
+  # not wait for the change filter, because a run cancelled by the next push would
+  # otherwise leave an updated dependency unreported until the next Android change.
+  dependency-graph:
+    name: Submit Android dependency graph
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Submit dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        env:
+          # What ships in the app is reported as "runtime"; tests and build tools, AGP's
+          # own libraries included, as "development".
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: releaseRuntimeClasspath
+        with:
+          validate-wrappers: true
+
   # Pinned, not `-latest`: ubuntu-latest is migrating to Ubuntu 26.04 ("resolute"),
   # and a job that installs nothing and only runs the project's own toolchain should
   # not change operating system because a label moved. The browser suite lives in its
