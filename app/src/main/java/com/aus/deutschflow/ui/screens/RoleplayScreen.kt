@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
@@ -158,10 +159,26 @@ fun RoleplayScreen(
             .collect { scrolling -> if (!scrolling) autoFollow = atBottom }
     }
 
+    // Whether the reader, rather than the app, was the last to scroll the list.
+    var readerScrolled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions
+            .collect { if (it is DragInteraction.Start) readerScrolled = true }
+    }
+
+    suspend fun scrollToLatest() {
+        readerScrolled = false
+        listState.animateScrollToItem(messages.size - 1)
+    }
+
     LaunchedEffect(messages.size, isProcessing) {
-        if (autoFollow && messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
-        }
+        // The list goes on gliding after a flick, and the latch above still holds the
+        // answer from before it. Compose would let our scroll cut the glide short and
+        // take the reader back to the end, so leave it alone: the latch is right again
+        // once the list settles.
+        val readerIsScrolling = readerScrolled && listState.isScrollInProgress
+        if (autoFollow && !readerIsScrolling && messages.isNotEmpty()) scrollToLatest()
     }
     // Open a scene only if there is nothing to come back to. The decision belongs
     // to the ViewModel: the saved conversation is read asynchronously, so this
@@ -374,7 +391,7 @@ fun RoleplayScreen(
             if (!autoFollow && messages.isNotEmpty()) {
                 Surface(
                     onClick = {
-                        scope.launch { listState.animateScrollToItem(messages.size - 1) }
+                        scope.launch { scrollToLatest() }
                     },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
