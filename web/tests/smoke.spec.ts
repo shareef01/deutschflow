@@ -112,7 +112,7 @@ test.describe("a click before the page's scripts have run", () => {
 
   test("switchToGerman recovers from a lost click", async ({ page }) => {
     const release = await gotoWithoutScripts(page, "/settings");
-    const german = page.getByRole("radio", { name: "Deutsch" });
+    const german = page.getByRole("radio", { name: "Deutsch", exact: true });
     await german.click();
     // The browser checks the radio on its own, but the app has not switched.
     await expect(german).toBeChecked();
