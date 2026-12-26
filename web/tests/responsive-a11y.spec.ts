@@ -1,4 +1,5 @@
 ﻿import { expect, test } from "@playwright/test";
+import { openAddWord } from "./helpers/early-clicks";
 
 /**
  * Responsive and preference coverage.
@@ -89,7 +90,7 @@ test("the layout still fits at 200% text", async ({ page }) => {
 test("long German words wrap instead of overflowing their card", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/vocabulary");
-  await page.getByRole("button", { name: "Add a word" }).click();
+  await openAddWord(page);
 
   const longWord = "die Donaudampfschifffahrtsgesellschaftskapitaenskajuetenschluesselloch";
   await page.getByLabel("German").fill(longWord);
