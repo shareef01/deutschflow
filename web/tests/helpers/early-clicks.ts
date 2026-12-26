@@ -21,7 +21,8 @@ export async function openAddWord(page: Page) {
 
 /** Switches the UI to German on the Settings screen. */
 export async function switchToGerman(page: Page) {
-  const german = page.getByRole("radio", { name: "Deutsch" }).or(page.getByRole("button", { name: "Deutsch" }));
+  // Exact: in German the speech option is called "Deutschland", which "Deutsch" also matches.
+  const german = page.getByRole("radio", { name: "Deutsch", exact: true });
   await expect(async () => {
     // click(), not check(): an early click can leave the radio checked while the app
     // is still in English, and check() would then do nothing.
