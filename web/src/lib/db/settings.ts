@@ -101,10 +101,6 @@ export function observeDialect(db: DeutschFlowDB) {
   return db.settings.get(SETTING_KEYS.dialect);
 }
 
-export function observeAutoPlay(db: DeutschFlowDB) {
-  return db.settings.get(SETTING_KEYS.autoPlay);
-}
-
 export const CEFR_LEVELS = ["", "A1", "A2", "B1", "B2", "C1+"] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
 

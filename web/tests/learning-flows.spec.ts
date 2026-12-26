@@ -1,7 +1,7 @@
 import { CORS_HEADERS, answerPreflight } from "./helpers/groq-cors";
 import { typeSentence } from "./helpers/typed-sentence";
 import { test, expect, type Page } from "@playwright/test";
-import { clickWhenLive } from "./helpers/early-clicks";
+import { clickWhenLive, waitUntilLive } from "./helpers/early-clicks";
 
 // Mocked Groq answers must reach the page on WebKit, where a controlling service worker bypasses page.route.
 test.use({ serviceWorkers: "block" });
@@ -107,4 +107,39 @@ test("roleplay respects autoplay for both opening and continuation", async ({ pa
   await page.getByPlaceholder("Type your message in German…").fill("Danke");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken)).toEqual(["Antwort 3"]);
+});
+
+test("the auto-play switch waits for the saved setting before it can be clicked", async ({ page }) => {
+  const autoplay = page.getByRole("switch", { name: "Auto-play German audio", exact: true });
+  await page.goto("/settings");
+  await clickWhenLive(autoplay);
+  await expect(autoplay).toHaveAttribute("aria-checked", "false");
+
+  // From the next load on, hold back the saved value until the test releases it.
+  await page.addInitScript(() => {
+    const released = new Promise<void>(resolve => {
+      Object.defineProperty(window, "__releaseAutoPlay", { value: resolve });
+    });
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key);
+      if (key === "auto_play") {
+        Object.defineProperty(request, "onsuccess", {
+          set: (handler: (event: Event) => void) => {
+            request.addEventListener("success", event => void released.then(() => handler.call(request, event)));
+          },
+        });
+      }
+      return request;
+    };
+  });
+  await page.goto("/settings");
+  await waitUntilLive(autoplay);
+  await expect(autoplay).toBeDisabled();
+
+  await page.evaluate(() => (window as unknown as { __releaseAutoPlay: () => void }).__releaseAutoPlay());
+  await expect(autoplay).toBeEnabled();
+  await expect(autoplay).toHaveAttribute("aria-checked", "false");
+  await autoplay.click();
+  await expect(autoplay).toHaveAttribute("aria-checked", "true");
 });
