@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { TEST_PASSWORD } from "./global-setup";
+import { openAddWord, switchToGerman } from "./helpers/early-clicks";
 
 /**
  * Smoke suite: the five tab routes load, the bottom bar becomes a rail at the
@@ -88,6 +89,42 @@ test.describe("the access gate", () => {
   });
 });
 
+test.describe("a click before the page's scripts have run", () => {
+  /** Loads a route with its scripts held back; the returned function lets them go. */
+  async function gotoWithoutScripts(page: Page, route: string) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/_next/static/**/*.js", async (r) => { await held; await r.continue(); });
+    await page.goto(route, { waitUntil: "domcontentloaded" });
+    return release;
+  }
+
+  test("openAddWord recovers from a lost click", async ({ page }) => {
+    const release = await gotoWithoutScripts(page, "/vocabulary");
+    await page.getByRole("button", { name: "Add a word" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const opening = openAddWord(page);
+    release();
+    await opening;
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+  });
+
+  test("switchToGerman recovers from a lost click", async ({ page }) => {
+    const release = await gotoWithoutScripts(page, "/settings");
+    const german = page.getByRole("radio", { name: "Deutsch" });
+    await german.click();
+    // The browser checks the radio on its own, but the app has not switched.
+    await expect(german).toBeChecked();
+    await expect(page.locator("h1")).toHaveText("Settings");
+
+    const switching = switchToGerman(page);
+    release();
+    await switching;
+    await expect(german).toBeChecked();
+  });
+});
+
 test("bottom bar below 768px, rail at and above 768px", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   await page.goto("/transcript");
@@ -143,7 +180,7 @@ test("offline boot after one online visit", async ({ page, context }) => {
 test("language switch flips the UI to German", async ({ page }) => {
   await page.goto("/settings");
 
-  await page.getByRole("radio", { name: "Deutsch" }).or(page.getByRole("button", { name: "Deutsch" })).click();
+  await switchToGerman(page);
 
   // The shell title and the settings section header react immediately.
   await expect(page.locator("h1")).toHaveText("Einstellungen");
@@ -157,7 +194,7 @@ test("saving an API key reports in the current language", async ({ page }) => {
 
   // German UI first: the save confirmation must be German too, not the
   // hardcoded English the hook used to return.
-  await page.getByRole("radio", { name: "Deutsch" }).or(page.getByRole("button", { name: "Deutsch" })).click();
+  await switchToGerman(page);
   await expect(page.locator("h1")).toHaveText("Einstellungen");
 
   const input = page.getByPlaceholder("Füge hier deinen Groq-Schlüssel ein");
@@ -211,7 +248,7 @@ test.describe("the library row menu", () => {
   test("Edit and Delete are reachable on a row that is windowed", async ({ page }) => {
     await page.goto("/vocabulary");
 
-    await page.getByRole("button", { name: "Add a word" }).click();
+    await openAddWord(page);
     await page.getByLabel("German").fill("das Fahrrad");
     await page.getByLabel("Translation").fill("the bicycle");
     await page.getByRole("button", { name: "Add to library" }).click();

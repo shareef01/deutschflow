@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openAddWord } from "./helpers/early-clicks";
 
 /**
  * Flashcard interaction regressions.
@@ -10,7 +11,7 @@ import { expect, test, type Page } from "@playwright/test";
 /** Puts one word in the library, through the UI, so the study deck has a card. */
 async function seedWord(page: Page, german: string, english: string) {
   await page.goto("/vocabulary");
-  await page.getByRole("button", { name: /add a word/i }).click();
+  await openAddWord(page);
   await page.getByLabel("German", { exact: true }).fill(german);
   await page.getByLabel("Translation", { exact: true }).fill(english);
   await page.getByRole("button", { name: /add to library/i }).click();

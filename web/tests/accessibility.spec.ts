@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { openAddWord } from "./helpers/early-clicks";
 
 const CORE_ROUTES = [
   "/transcript",
@@ -88,7 +89,7 @@ test.describe("Interactive Accessibility Semantics", () => {
 
   test("Vocabulary dialog has accessible labeling and focus management", async ({ page }) => {
     await page.goto("/vocabulary");
-    await page.getByRole("button", { name: "Add a word" }).click();
+    await openAddWord(page);
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
