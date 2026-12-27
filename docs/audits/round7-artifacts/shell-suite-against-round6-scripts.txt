@@ -1,0 +1,310 @@
+ok   no opt-in refused (exit 2) with no mutation and no run directory
+ok   no serial refused (ANDROID_SERIAL is not trusted)
+ok   no AVD name refused
+ok   user AVD name (not audit_) refused
+ok   absent target refused
+ok   offline target refused
+ok   physical serial refused
+ok   emulator-looking serial that is not qemu refused
+ok   emulator reporting a different AVD refused
+ok   duplicate listing refused
+ok   approved target works; every adb call targeted; no Gradle install task
+ok   approved target with two other devices attached: still ok
+ok   only emulator-5554 was addressed
+ok   Gradle failure stops the run
+ok   seed reporting OK (0 tests) is a failure, not a pass
+ok   failing verify is a failure
+ok   fixture isolation: opt-in exported in the caller's shell does not leak into a run (env -i)
+ok   upgrade: direct symlink as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+FAIL upgrade: symlink with a trailing slash (rc=0)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: symlink with several trailing slashes (rc=0)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: symlink target changed
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+ok   upgrade: dangling symlink -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: dangling target not created
+ok   upgrade: missing directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: missing parent not created
+ok   upgrade: regular file -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: regular file untouched
+ok   upgrade: source tree marker .git -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with .git preserved (names, modes, content hashes)
+ok   upgrade: source tree marker gradlew -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with gradlew preserved (names, modes, content hashes)
+ok   upgrade: source tree marker settings.gradle.kts -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with settings.gradle.kts preserved (names, modes, content hashes)
+ok   upgrade: source tree marker package.json -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with package.json preserved (names, modes, content hashes)
+ok   upgrade: baseline directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: baseline fixture unchanged
+ok   upgrade: candidate directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: candidate fixture unchanged
+ok   upgrade: non-writable directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: non-writable parent left empty
+ok   roundtrip: direct symlink as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+FAIL roundtrip: symlink with a trailing slash (rc=0)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: symlink with several trailing slashes (rc=0)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: symlink target changed
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+ok   roundtrip: dangling symlink -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: dangling target not created
+ok   roundtrip: missing directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: missing parent not created
+ok   roundtrip: regular file -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: regular file untouched
+ok   roundtrip: source tree marker .git -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with .git preserved (names, modes, content hashes)
+ok   roundtrip: source tree marker gradlew -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with gradlew preserved (names, modes, content hashes)
+ok   roundtrip: source tree marker settings.gradle.kts -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with settings.gradle.kts preserved (names, modes, content hashes)
+ok   roundtrip: source tree marker package.json -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with package.json preserved (names, modes, content hashes)
+ok   roundtrip: baseline directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: baseline fixture unchanged
+ok   roundtrip: candidate directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: candidate fixture unchanged
+ok   roundtrip: non-writable directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: non-writable parent left empty
+FAIL upgrade: non-gradle baseline (rc=127)
+     | TARGET OK: serial=emulator-5554 avd=audit_api37
+     | WILL MODIFY packages on that target only: com.aus.deutschflow.debug com.aus.deutschflow.debug.test
+     | RESULTS: /tmp/tmp.QEGQkgiNf8/parentA/df-upgrade.2duYul
+     | /tmp/claude-1000/s/004768533397/scratchpad/oldtools/tools/upgrade/run.sh: line 23: ./gradlew: No such file or directory
+ok   upgrade: two runs succeed with distinct results directories
+ok   upgrade: RESULTS is an absolute path inside the parent
+ok   upgrade: pre-existing parent files preserved after two runs
+ok   upgrade: exactly two new directories, previous results kept
+ok   upgrade: positive control: the mutation detector fires on an approved run
+ok   upgrade: seed.log and verify.log appear in the new directory
+ok   upgrade: baseline and candidate fixtures each built once, separately
+ok   upgrade: each install happens after the corresponding build
+ok   roundtrip: two runs succeed with distinct results directories
+ok   roundtrip: RESULTS is an absolute path inside the parent
+ok   roundtrip: pre-existing parent files preserved after two runs
+ok   roundtrip: exactly two new directories, previous results kept
+ok   roundtrip: positive control: the mutation detector fires on an approved run
+ok   roundtrip: every expected log and archive appears in the new directory
+ok   upgrade: stale OK logs in the parent cannot produce a pass (and are left untouched)
+ok   roundtrip: pre-existing artifacts cannot stand in for files the web step never produced (run fails)
+ok   roundtrip: the new directory lacks the web files (nothing was copied from the stale ones)
+ok   roundtrip: a crashed instrumentation phase fails the run despite stale OK logs
+FAIL upgrade: device becomes 'avd' during the baseline build -> refused (rc=0, swap=avd)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after swap (avd)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: device becomes 'avd' during the candidate build -> refused before 'install -r' (rc=0, swap=avd)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after candidate swap (avd)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL roundtrip: device becomes 'avd' during the build -> refused before the first install (rc=0, swap=avd)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after swap (avd)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: device becomes 'avd' after the first instrumentation -> next data transfer refused (rc=0, swap=avd)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after mid-run swap (avd)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL upgrade: device becomes 'gone' during the baseline build -> refused (rc=0, swap=gone)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after swap (gone)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: device becomes 'gone' during the candidate build -> refused before 'install -r' (rc=0, swap=gone)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after candidate swap (gone)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL roundtrip: device becomes 'gone' during the build -> refused before the first install (rc=0, swap=gone)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after swap (gone)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: device becomes 'gone' after the first instrumentation -> next data transfer refused (rc=0, swap=gone)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after mid-run swap (gone)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL upgrade: device becomes 'offline' during the baseline build -> refused (rc=0, swap=offline)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after swap (offline)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: device becomes 'offline' during the candidate build -> refused before 'install -r' (rc=0, swap=offline)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after candidate swap (offline)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL roundtrip: device becomes 'offline' during the build -> refused before the first install (rc=0, swap=offline)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after swap (offline)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: device becomes 'offline' after the first instrumentation -> next data transfer refused (rc=0, swap=offline)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after mid-run swap (offline)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL upgrade: device becomes 'qemu' during the baseline build -> refused (rc=0, swap=qemu)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after swap (qemu)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: device becomes 'qemu' during the candidate build -> refused before 'install -r' (rc=0, swap=qemu)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL upgrade: mutation after candidate swap (qemu)
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+FAIL roundtrip: device becomes 'qemu' during the build -> refused before the first install (rc=0, swap=qemu)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after swap (qemu)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: device becomes 'qemu' after the first instrumentation -> next data transfer refused (rc=0, swap=qemu)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL roundtrip: mutation after mid-run swap (qemu)
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+FAIL upgrade: relative parent (rc=0, results='rel dir/out dir/df-upgrade.BOJWuK')
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+ok   upgrade: '.' and '..' components accepted and resolved
+FAIL upgrade: symlinked ancestor (rc=0, '/tmp/tmp.QEGQkgiNf8/anc/sub/df-upgrade.WIZiLb')
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+ok   upgrade: no argument uses $TMPDIR
+FAIL upgrade: symlinked TMPDIR (rc=2)
+     | TARGET OK: serial=emulator-5554 avd=audit_api37
+     | WILL MODIFY packages on that target only: com.aus.deutschflow.debug com.aus.deutschflow.debug.test
+     | REFUSED: output parent '/tmp/tmp.QEGQkgiNf8/tmplink' is a symlink
+ok   upgrade: with TMPDIR unset the default is /tmp
+FAIL roundtrip: relative parent (rc=2, results='')
+     | TARGET OK: serial=emulator-5554 avd=audit_api37
+     | WILL MODIFY packages on that target only: com.aus.deutschflow.debug com.aus.deutschflow.debug.test
+     | REFUSED: output parent 'rel dir/out dir' does not exist (it is not created for you)
+FAIL roundtrip: artifacts not in 
+     | TARGET OK: serial=emulator-5554 avd=audit_api37
+     | WILL MODIFY packages on that target only: com.aus.deutschflow.debug com.aus.deutschflow.debug.test
+     | REFUSED: output parent 'rel dir/out dir' does not exist (it is not created for you)
+ok   roundtrip: '.' and '..' components accepted and resolved
+FAIL roundtrip: symlinked ancestor (rc=0, '/tmp/tmp.QEGQkgiNf8/anc/sub/df-roundtrip.vLZbqI')
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+ok   roundtrip: no argument uses $TMPDIR
+FAIL roundtrip: symlinked TMPDIR (rc=2)
+     | TARGET OK: serial=emulator-5554 avd=audit_api37
+     | WILL MODIFY packages on that target only: com.aus.deutschflow.debug com.aus.deutschflow.debug.test
+     | REFUSED: output parent '/tmp/tmp.QEGQkgiNf8/tmplink' is a symlink
+ok   roundtrip: with TMPDIR unset the default is /tmp
+passed=83 failed=46 skipped=0

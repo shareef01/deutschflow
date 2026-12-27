@@ -1,0 +1,8 @@
+64e24d4a57b9c8e9c8b5f145880de2ed18868f9c Guard adb-mutating harnesses: explicit disposable target, opt-in, targeted installs, fake-adb tests (IR-003)
+a13d0ebc7a86e17d7fbf9cddc6c1ca07b9284e10 Android: typed draft clears only for its own request's success; screen-boundary tests (IR-001)
+0a0e6cbd09a8e52c3727ae472961217b1500d07b Service worker: confirm refusals robustly, ignore outdated ones, serialize purge and cache writes; fault-proxy regression (IR-002)
+8fc9a5b652173b45b4ea4827f44ee2a150cc2988 Evaluation runner: enforce the case schema at runtime before any provider call (IR-004)
+8970aeb7290e480701577fd8246e1792ae15ae9f SBOM: use Gradle resolved artifacts, per-artifact hashes, build-derived version (IR-005)
+870ff813d0e90d2137b728c518e984a038826a03 sw-denial: probe failure must persist across browser retries (Firefox retries a reset request nine times)
+8c534c5313376155065f6a4d21192c1b5d9814b2 Final merge gate report
+59829c6b2e2c3f9d5ae74b26d3d741da1d433c1d Final merge gate report: wording

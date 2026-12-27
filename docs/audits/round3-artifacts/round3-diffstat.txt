@@ -1,0 +1,27 @@
+ .../deutschflow/roundtrip/RoundTripAndroidTest.kt  | 160 +++++++++++++++++
+ .../aus/deutschflow/ui/screens/SettingsScreen.kt   |   6 +
+ .../aus/deutschflow/ui/screens/TranscriptScreen.kt |  51 +++++-
+ app/src/main/res/values-de/strings.xml             |   1 +
+ app/src/main/res/values/strings.xml                |   1 +
+ .../ui/screens/AiDisclosureResourceTest.kt         |  42 +++++
+ .../aus/deutschflow/ui/screens/TypedDraftTest.kt   |  34 ++++
+ contracts/linguistic-evaluation/seed-cases.json    | 172 ++++++++++++++++++-
+ docs/audits/FINDINGS.md                            |  12 ++
+ docs/audits/ROUND3_HANDOFF.md                      |  76 +++++++++
+ docs/audits/ROUND3_PROGRESS.md                     |  14 ++
+ tools/eval/export-review.mjs                       |  16 ++
+ tools/kdf-benchmark/README.md                      |   9 +
+ tools/kdf-benchmark/index.html                     |  35 ++++
+ tools/roundtrip/compare.mjs                        |  36 ++++
+ tools/roundtrip/run.sh                             |  28 +++
+ web/src/app/(app)/transcript/page.tsx              |  17 +-
+ web/src/hooks/useTranscript.ts                     |  22 ++-
+ web/src/lib/eval/runner.ts                         |  12 +-
+ web/tests/ai-disclosure.spec.ts                    |  26 +++
+ web/tests/eval-runner.test.ts                      |  27 +++
+ web/tests/perf-library.spec.ts                     |  82 +++++++++
+ web/tests/roundtrip-web-step.test.ts               |  86 ++++++++++
+ web/tests/runtime-failures.spec.ts                 |  84 +++++++--
+ web/tests/sw-update.spec.ts                        | 189 +++++++++++++++++++++
+ web/tests/visual-audit.spec.ts                     |   6 +-
+ 26 files changed, 1212 insertions(+), 32 deletions(-)

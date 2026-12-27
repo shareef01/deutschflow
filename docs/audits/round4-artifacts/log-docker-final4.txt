@@ -1,0 +1,15 @@
+Version 1.65.1
+chromium 159.0.8154.6
+firefox 159.0
+webkit 27.2
+Total: 257 tests in 20 files
+== full run 1
+{"chromium":{"expected":141,"unexpected":0,"flaky":0,"skipped":6},"firefox":{"expected":50,"unexpected":0,"flaky":0,"skipped":3},"webkit":{"expected":48,"unexpected":2,"flaky":0,"skipped":3}} {"startTime":"2026-12-18T11:47:02.425Z","duration":147519.716,"expected":239,"skipped":12,"unexpected":2,"flaky":0}
+== full run 2
+{"chromium":{"expected":141,"unexpected":0,"flaky":0,"skipped":6},"firefox":{"expected":50,"unexpected":0,"flaky":0,"skipped":3},"webkit":{"expected":49,"unexpected":1,"flaky":0,"skipped":3}} {"startTime":"2026-12-18T11:49:30.852Z","duration":101425.024,"expected":240,"skipped":12,"unexpected":1,"flaky":0}
+== opt-in: SW lifecycle with two builds
+[7/9] [webkit] › tests/sw-update.spec.ts:124:3 › service worker update A to B › old clients stay usable while B waits; closing them lets B control a fresh client that starts offline with data intact
+[8/9] [webkit] › tests/sw-update.spec.ts:171:3 › service worker update A to B › an update interrupted by loss of the network leaves a bootable shell
+[9/9] [webkit] › tests/sw-update.spec.ts:189:3 › service worker update A to B › after logout in the new build, an offline reload is not served protected content
+  9 passed (27.2s)
+exit 0

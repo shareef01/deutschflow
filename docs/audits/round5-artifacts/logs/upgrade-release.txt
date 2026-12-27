@@ -1,0 +1,16 @@
+TARGET OK: serial=emulator-5554 avd=audit_api37
+WILL MODIFY packages on that target only: com.aus.deutschflow
+baseline 1.2.1 install:
+Success
+ versionCode=10201 minSdk=31 targetSdk=37
+same-version candidate over baseline (adb test reinstall, not distributable):
+Success
+ versionCode=10201 minSdk=31 targetSdk=37
+candidate 1.2.2 over baseline-signed 1.2.1 (monotonic update):
+Success
+ versionCode=10202 minSdk=31 targetSdk=37
+Status: ok
+pid:8301
+0
+downgrade 1.2.2 -> 1.2.1 (must be refused):
+

@@ -1,0 +1,24 @@
+ .../com/aus/deutschflow/kdf/KdfBenchmarkTest.kt    |   4 +-
+ .../deutschflow/ui/screens/TypedDraftScreenTest.kt | 239 +++++++++++++++++++++
+ .../ui/viewmodel/TranscriptViewModelTest.kt        |  73 +++++++
+ .../aus/deutschflow/ui/screens/TranscriptScreen.kt |  65 +++---
+ .../ui/viewmodel/TranscriptViewModel.kt            |  45 +++-
+ .../aus/deutschflow/ui/screens/TypedDraftTest.kt   |  33 ++-
+ contracts/linguistic-evaluation/README.md          |   5 +
+ docs/audits/FINAL_MERGE_GATE.md                    |  90 ++++++++
+ tools/lib/adb-guard.sh                             |  46 ++++
+ tools/roundtrip/run.sh                             |  23 +-
+ tools/sbom/README.md                               |  21 ++
+ tools/sbom/android_cyclonedx.py                    | 158 ++++++++++----
+ tools/sbom/resolved-artifacts.init.gradle          |  51 +++++
+ tools/sbom/test_android_cyclonedx.py               |  46 ++++
+ tools/tests/test-adb-guard.sh                      |  75 +++++++
+ tools/upgrade/run.sh                               |  43 ++--
+ web/playwright.config.ts                           |   2 +-
+ web/public/sw.js                                   |  91 ++++++--
+ web/src/lib/eval/runner.ts                         |  66 ++++--
+ web/tests/eval-runtime-validation.test.ts          |  85 ++++++++
+ web/tests/helpers/fault-proxy.ts                   |  77 +++++++
+ web/tests/sw-denial.spec.ts                        | 146 +++++++++++++
+ web/tests/sw-static-assets.test.ts                 |  25 +++
+ 23 files changed, 1353 insertions(+), 156 deletions(-)

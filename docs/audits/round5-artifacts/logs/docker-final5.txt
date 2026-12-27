@@ -1,0 +1,16 @@
+Version 1.65.1
+chromium 159.0.8154.6
+firefox 159.0
+webkit 27.2
+Total: 275 tests in 21 files
+== full run 1
+{"chromium":{"expected":147,"skipped":6},"firefox":{"expected":56,"skipped":3},"webkit":{"expected":56,"skipped":3}}
+== full run 2
+{"chromium":{"expected":147,"skipped":6},"firefox":{"expected":56,"skipped":3},"webkit":{"expected":56,"skipped":3}}
+== full run 3
+{"chromium":{"expected":147,"skipped":6},"firefox":{"expected":56,"skipped":3},"webkit":{"expected":56,"skipped":3}}
+== opt-in: SW lifecycle with two builds
+[8/9] [webkit] › tests/sw-update.spec.ts:171:3 › service worker update A to B › an update interrupted by loss of the network leaves a bootable shell
+[9/9] [webkit] › tests/sw-update.spec.ts:189:3 › service worker update A to B › after logout in the new build, an offline reload is not served protected content
+  9 passed (26.6s)
+exit 0

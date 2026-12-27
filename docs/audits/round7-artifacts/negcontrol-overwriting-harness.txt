@@ -1,0 +1,179 @@
+ok   no opt-in refused (exit 2) with no mutation and no run directory
+ok   no serial refused (ANDROID_SERIAL is not trusted)
+ok   no AVD name refused
+ok   user AVD name (not audit_) refused
+ok   absent target refused
+ok   offline target refused
+ok   physical serial refused
+ok   emulator-looking serial that is not qemu refused
+ok   emulator reporting a different AVD refused
+ok   duplicate listing refused
+ok   approved target works; every adb call targeted; no Gradle install task
+ok   approved target with two other devices attached: still ok
+ok   only emulator-5554 was addressed
+ok   Gradle failure stops the run
+ok   seed reporting OK (0 tests) is a failure, not a pass
+ok   failing verify is a failure
+ok   fixture isolation: opt-in exported in the caller's shell does not leak into a run (env -i)
+ok   upgrade: direct symlink as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: symlink with a trailing slash -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: symlink with several trailing slashes -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: symlink target untouched by the refusals
+ok   upgrade: dangling symlink -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: dangling target not created
+ok   upgrade: missing directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: missing parent not created
+ok   upgrade: regular file -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: regular file untouched
+ok   upgrade: source tree marker .git -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with .git preserved (names, modes, content hashes)
+ok   upgrade: source tree marker gradlew -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with gradlew preserved (names, modes, content hashes)
+ok   upgrade: source tree marker settings.gradle.kts -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with settings.gradle.kts preserved (names, modes, content hashes)
+ok   upgrade: source tree marker package.json -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: tree with package.json preserved (names, modes, content hashes)
+ok   upgrade: baseline directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: baseline fixture unchanged
+ok   upgrade: candidate directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: candidate fixture unchanged
+ok   upgrade: non-writable directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   upgrade: non-writable parent left empty
+ok   roundtrip: direct symlink as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: symlink with a trailing slash -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: symlink with several trailing slashes -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: symlink target untouched by the refusals
+ok   roundtrip: dangling symlink -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: dangling target not created
+ok   roundtrip: missing directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: missing parent not created
+ok   roundtrip: regular file -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: regular file untouched
+ok   roundtrip: source tree marker .git -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with .git preserved (names, modes, content hashes)
+ok   roundtrip: source tree marker gradlew -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with gradlew preserved (names, modes, content hashes)
+ok   roundtrip: source tree marker settings.gradle.kts -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with settings.gradle.kts preserved (names, modes, content hashes)
+ok   roundtrip: source tree marker package.json -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: tree with package.json preserved (names, modes, content hashes)
+ok   roundtrip: baseline directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: baseline fixture unchanged
+ok   roundtrip: candidate directory as parent -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: candidate fixture unchanged
+ok   roundtrip: non-writable directory -> exit 2, no adb mutation, no Gradle, no downstream step
+ok   roundtrip: non-writable parent left empty
+ok   upgrade: baseline that is not a Gradle project refused before any uninstall
+ok   upgrade: the first run's results are byte-for-byte unchanged by the second run (names, modes, content hashes)
+FAIL upgrade: parent contents changed
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+ok   upgrade: two runs succeed with distinct results directories
+ok   upgrade: RESULTS is an absolute path inside the parent
+FAIL upgrade: parent files lost
+     | Success
+     | Success
+     | OK (1 test)
+     | UPGRADE OK
+ok   upgrade: exactly two new directories, previous results kept
+ok   upgrade: positive control: the mutation detector fires on an approved run
+ok   upgrade: seed.log and verify.log appear in the new directory
+ok   upgrade: baseline and candidate fixtures each built once, separately
+ok   upgrade: each install happens after the corresponding build
+ok   roundtrip: the first run's results are byte-for-byte unchanged by the second run (names, modes, content hashes)
+FAIL roundtrip: parent contents changed
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+ok   roundtrip: two runs succeed with distinct results directories
+ok   roundtrip: RESULTS is an absolute path inside the parent
+FAIL roundtrip: parent files lost
+     | 3/6 Android imports the web files
+     | 4/6 Compare Android -> web -> Android
+     | 5/6 Web -> Android -> web: web-origin archives
+     | 6/6 Web verifies what Android exported
+ok   roundtrip: exactly two new directories, previous results kept
+ok   roundtrip: positive control: the mutation detector fires on an approved run
+ok   roundtrip: every expected log and archive appears in the new directory
+FAIL upgrade: stale logs (rc=2)
+     | Success
+     | Success
+     | Process crashed
+     | REFUSED: instrumentation did not report exactly OK (1 test); see /tmp/tmp.hcNfd7wFBm/stale/df-upgrade.8YvOvF/seed.log
+ok   roundtrip: pre-existing artifacts cannot stand in for files the web step never produced (run fails)
+FAIL roundtrip: results dir content
+     | 1/6 Android exports (real BackupManager)
+     | 2/6 Web imports, edits, exports (real importLibrary / exporters)
+     | 3/6 Android imports the web files
+     | /tmp/tmp.hcNfd7wFBm/rtroot/tools/roundtrip/run.sh: line 32: /tmp/tmp.hcNfd7wFBm/stale2/df-roundtrip.3RALLj/web-modified.json: No such file or directory
+ok   roundtrip: a crashed instrumentation phase fails the run despite stale OK logs
+ok   upgrade: device becomes 'avd' during the baseline build -> refused
+ok   upgrade: no install/instrument/launch after the swap (avd, baseline build)
+ok   upgrade: device becomes 'avd' during the candidate build -> refused before 'install -r'
+ok   upgrade: nothing mutated after the candidate-build swap (avd); seed phase had completed
+ok   roundtrip: device becomes 'avd' during the build -> refused before the first install
+ok   roundtrip: no install/instrument/app-data transfer after the swap (avd)
+ok   roundtrip: device becomes 'avd' after the first instrumentation -> next data transfer refused
+ok   roundtrip: no app-data read/write after the swap (avd, mid-run)
+ok   upgrade: device becomes 'gone' during the baseline build -> refused
+ok   upgrade: no install/instrument/launch after the swap (gone, baseline build)
+ok   upgrade: device becomes 'gone' during the candidate build -> refused before 'install -r'
+ok   upgrade: nothing mutated after the candidate-build swap (gone); seed phase had completed
+ok   roundtrip: device becomes 'gone' during the build -> refused before the first install
+ok   roundtrip: no install/instrument/app-data transfer after the swap (gone)
+ok   roundtrip: device becomes 'gone' after the first instrumentation -> next data transfer refused
+ok   roundtrip: no app-data read/write after the swap (gone, mid-run)
+ok   upgrade: device becomes 'offline' during the baseline build -> refused
+ok   upgrade: no install/instrument/launch after the swap (offline, baseline build)
+ok   upgrade: device becomes 'offline' during the candidate build -> refused before 'install -r'
+ok   upgrade: nothing mutated after the candidate-build swap (offline); seed phase had completed
+ok   roundtrip: device becomes 'offline' during the build -> refused before the first install
+ok   roundtrip: no install/instrument/app-data transfer after the swap (offline)
+ok   roundtrip: device becomes 'offline' after the first instrumentation -> next data transfer refused
+ok   roundtrip: no app-data read/write after the swap (offline, mid-run)
+ok   upgrade: device becomes 'qemu' during the baseline build -> refused
+ok   upgrade: no install/instrument/launch after the swap (qemu, baseline build)
+ok   upgrade: device becomes 'qemu' during the candidate build -> refused before 'install -r'
+ok   upgrade: nothing mutated after the candidate-build swap (qemu); seed phase had completed
+ok   roundtrip: device becomes 'qemu' during the build -> refused before the first install
+ok   roundtrip: no install/instrument/app-data transfer after the swap (qemu)
+ok   roundtrip: device becomes 'qemu' after the first instrumentation -> next data transfer refused
+ok   roundtrip: no app-data read/write after the swap (qemu, mid-run)
+ok   upgrade: target lost before uninstall #1 -> exit 2 (not swallowed by '|| true'), 0 uninstall(s) done, no build or install
+ok   upgrade: target lost before uninstall #2 -> exit 2 (not swallowed by '|| true'), 1 uninstall(s) done, no build or install
+ok   upgrade: target lost after the uninstalls -> refused before the baseline install
+ok   upgrade: an ordinary uninstall failure (app not installed) is tolerated
+ok   upgrade: target changes right before the seed instrumentation -> refused, instrumentation not started
+ok   upgrade preflight: baseline directory missing -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: candidate directory missing -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: baseline without gradlew -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: candidate without gradlew -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: baseline whose gradlew is an executable DIRECTORY -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: candidate whose gradlew is an executable DIRECTORY -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: baseline gradlew not executable -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   upgrade preflight: candidate gradlew not executable -> exit 2; no uninstall/install/instrument/Gradle; no results directory; parent and fixtures unchanged
+ok   negative control: modified sentinel content is detected by the snapshot comparison
+ok   negative control: deleted sentinel is detected by the snapshot comparison
+ok   negative control: deleted nested sentinel is detected by the snapshot comparison
+ok   negative control: changed permission is detected by the snapshot comparison
+ok   negative control: emptied directory is detected by the snapshot comparison
+ok   negative control: added file is detected by the snapshot comparison
+ok   negative control: overwriting a previous results artifact is detected
+ok   negative control: a failed snapshot (missing directory) can never count as preservation
+ok   upgrade: relative parent with spaces, run from outside the repo, resolves against the caller's cwd; RESULTS is absolute
+ok   upgrade: '.' and '..' components accepted and resolved
+ok   upgrade: symlinked ANCESTOR accepted (documented); results under the physical path
+ok   upgrade: no argument uses $TMPDIR
+ok   upgrade: default $TMPDIR that is itself a symlink (system alias) is accepted
+ok   upgrade: with TMPDIR unset the default is /tmp
+ok   roundtrip: relative parent with spaces, run from outside the repo, resolves against the caller's cwd; RESULTS is absolute
+ok   roundtrip: artifacts written to the intended directory after the script changed directory
+ok   roundtrip: '.' and '..' components accepted and resolved
+ok   roundtrip: symlinked ANCESTOR accepted (documented); results under the physical path
+ok   roundtrip: no argument uses $TMPDIR
+ok   roundtrip: default $TMPDIR that is itself a symlink (system alias) is accepted
+ok   roundtrip: with TMPDIR unset the default is /tmp
+passed=148 failed=6 skipped=0

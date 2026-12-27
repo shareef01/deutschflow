@@ -1,0 +1,3 @@
+057221fcd3d88f82642e6128824932b99804e81e Acceptance corrections: real before/after preservation assertions with negative controls; gradlew must be an executable regular file; preflight before results directory (FA-001..003)
+27b4f59c3615c3f34ae9e1738be3cce6827c28d7 adb-guard tests: target loss before each tolerant uninstall, install and instrumentation; Gradle-wrapper preflight cases
+669bb7ab0f68ec7afe3c743e8e49da012bdd42e1 Harnesses re-check the authorised target before every mutation; symlink/relative output-parent fixes; stronger shell regressions (R7-001..004)

@@ -1,0 +1,18 @@
+    Error: expect(received).toEqual(expected) // deep equality
+    > 140 |   expect(errors).toEqual([]);
+  1 failed
+    [webkit] › tests/runtime-failures.spec.ts:127:1 › the app still boots and navigates when every cache write fails 
+  49 passed (46.3s)
+-- run 1
+    Error: expect(received).toEqual(expected) // deep equality
+    > 140 |   expect(errors).toEqual([]);
+  1 failed
+    [webkit] › tests/runtime-failures.spec.ts:127:1 › the app still boots and navigates when every cache write fails 
+  49 passed (41.2s)
+-- run 2
+    Error: expect(received).toEqual(expected) // deep equality
+    > 140 |   expect(errors).toEqual([]);
+  1 failed
+    [webkit] › tests/runtime-failures.spec.ts:127:1 › the app still boots and navigates when every cache write fails 
+  49 passed (42.1s)
+-- run 3

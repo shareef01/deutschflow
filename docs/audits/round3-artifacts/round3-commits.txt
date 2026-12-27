@@ -1,0 +1,12 @@
+f6626ee Round 3 handoff, progress and findings addendum
+37a4692 Evaluator: catch model-named sources and fragment matches; add draft cases, reviewer export, AI disclosure on Android and tests (Priority G)
+d30c110 Add phone KDF benchmark page (Priority F)
+a06c45e Add opt-in real-Chromium import/search/export performance measurement (Priority F)
+465cbec Skip the driven round-trip import phase when no web files were supplied
+a08d356 Add real Android-to-web-to-Android file round trip harness (Priority D)
+e68b01c Block the service worker in AI-failure specs so mocks are honoured on WebKit
+865472a Give mocked Groq responses CORS headers so runtime-failure specs run on WebKit
+28eac75 Add opt-in real service-worker A-to-B update, interrupted-update and post-logout gate tests (Priority C)
+e246537 Make Playwright pixel comparison opt-in; no committed baselines exist (NF-006)
+c8f9f51 Android: keep typed transcript sentence until translation succeeds (NF-004)
+f98819b Keep typed transcript input until translation succeeds (NF-004)

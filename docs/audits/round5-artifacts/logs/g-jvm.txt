@@ -1,0 +1,2 @@
+Wrote HTML report to file://~/Development/Projects/Active/deutschflow/app/build/reports/lint-results-debug.html
+Wrote SARIF report to file://~/Development/Projects/Active/deutschflow/app/build/reports/lint-results-debug.sarif

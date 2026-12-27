@@ -1,0 +1,8 @@
+== full run 1
+{"chromium":{"expected":141,"skipped":6},"firefox":{"expected":50,"skipped":3},"webkit":{"expected":50,"skipped":3}}
+== full run 2
+{"chromium":{"expected":141,"skipped":6},"firefox":{"expected":50,"skipped":3},"webkit":{"expected":50,"skipped":3}}
+== full run 3
+{"chromium":{"expected":141,"skipped":6},"firefox":{"expected":50,"skipped":3},"webkit":{"expected":49,"unexpected":1,"skipped":3}}
+  NOT-OK webkit runtime-failures.spec.ts:80 NF-004: a failed translation keeps the typed sentence; retry needs no retyping; success clears it
+exit 0

@@ -1,0 +1,6 @@
+ docs/audits/FINAL_MERGE_GATE.md |  11 ++
+ tools/lib/adb-guard.sh          |  81 ++++++--
+ tools/roundtrip/run.sh          |  27 ++-
+ tools/tests/test-adb-guard.sh   | 409 ++++++++++++++++++++++++++++++----------
+ tools/upgrade/run.sh            |  32 ++--
+ 5 files changed, 419 insertions(+), 141 deletions(-)
