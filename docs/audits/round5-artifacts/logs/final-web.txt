@@ -1,0 +1,20 @@
+== npm ci
+added 205 packages in 6s
+== tsc
+exit 0
+== eslint
+exit 0
+== vitest
+ Test Files  49 passed | 2 skipped (51)
+      Tests  687 passed | 5 skipped (692)
+== build
+exit 0
+== repo audit
+ALL AUDITS PASSED: Repository static parity checks passed: translations, palette tokens, contrast pairs, and known clutter patterns.
+== npm audit
+all 0
+prod 0
+== shell tests
+passed=18 failed=0
+== python sbom test
+OK

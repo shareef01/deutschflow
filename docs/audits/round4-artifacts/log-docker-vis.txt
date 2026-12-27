@@ -1,0 +1,14 @@
+== generate candidates
+A snapshot doesn't exist at /docs/screenshots/web/settings-desktop-1440.png, writing actual.
+
+  24 passed (27.1s)
+== compare (same build, expect pass)
+[23/24] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at desktop-1440
+[24/24] [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › settings at desktop-1440
+  24 passed (23.0s)
+== intentional change
+    [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at tablet-768 ──────
+    [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › settings at tablet-768 ──────
+    [chromium] › tests/visual-audit.spec.ts:25:7 › visual regression › practice at desktop-1440 ────
+  11 passed (36.3s)
+exit 0

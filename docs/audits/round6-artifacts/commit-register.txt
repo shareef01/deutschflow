@@ -1,0 +1,2 @@
+fa783957a413c43107c079ac9d036fe1a4fe27c5 Harnesses never delete caller paths: run directories are created inside an existing output parent after authorization (IR-006)
+154247b493a5c0ed3925a8b5c42809fea645c80c sw-denial: name the interrupted-probe test for what it asserts; merge-gate addendum
