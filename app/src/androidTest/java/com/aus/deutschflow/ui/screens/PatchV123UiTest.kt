@@ -140,6 +140,44 @@ class PatchV123UiTest {
     @Test fun studyLandscape_phone_withTheVoiceErrorBanner() = studyLandscapeWithBanner(740, 340)
     @Test fun studyLandscape_shortPhone_withTheVoiceErrorBanner() = studyLandscapeWithBanner(640, 300)
 
+    /** The grade buttons are at the end of the scrolling sitting; the next word must not be left above the screen. */
+    @Test
+    fun studyLandscape_theNextCardStartsAtTheTop() = nextCardStartsAtTheTop(cards = 3, R.string.study_good)
+
+    /** Again on the only card deals the same word back: still a new card to answer. */
+    @Test
+    fun studyLandscape_theOnlyCardDealtBackStartsAtTheTop() = nextCardStartsAtTheTop(cards = 1, R.string.study_again)
+
+    private fun nextCardStartsAtTheTop(cards: Int, grade: Int) {
+        seed(cards)
+        runBlocking { store.preferences.setAutoPlayEnabled(false) }
+        val vm = StudyViewModel(
+            database = database, vocabularyDao = database.vocabularyDao(), userStatsDao = database.userStatsDao(),
+            activityDao = database.activityDao(), preferenceManager = store.preferences, ttsHelper = TTSHelper(context), srsEngine = SRSEngine()
+        )
+        host(640, 300) { StudyScreen(viewModel = vm) }
+        // Both sides show the German word; only the back shows the translation.
+        fun turned() = find { it.text().startsWith("word") } != null
+        fun wholeWordOnScreen() = find { it.text().startsWith("Wort") }.let {
+            it != null && it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 0.5f
+        }
+        assertTrue("study never showed a card", await { find { it.text().startsWith("Wort") } != null })
+        val answered = vm.studyList.value[vm.currentIndex.value]
+
+        onMain { vm.flipCard() }
+        assertTrue("the card never turned", await { turned() })
+        scrollEverythingToTheEnd()
+        val label = context.getString(grade)
+        onMain {
+            val button = generateSequence(find { it.text() == label }) { it.parent }.first { it.config.contains(SemanticsActions.OnClick) }
+            button.config[SemanticsActions.OnClick].action!!.invoke()
+        }
+
+        assertTrue("the next card was never dealt", await { vm.studyList.value.getOrNull(vm.currentIndex.value).let { it != null && it != answered } })
+        assertTrue("the next card never showed its front", await { !turned() })
+        assertTrue("the next word is not on screen: ${find { it.text().startsWith("Wort") }?.boundsInRoot}", await(3_000) { wholeWordOnScreen() })
+    }
+
     /**
      * A realistic portrait phone: 1080x1920 @ 420 dpi leaves about 490 dp of window height for Study inside the
      * Scaffold. Without a voice error the sitting must keep its weighted card and show the card, all four
