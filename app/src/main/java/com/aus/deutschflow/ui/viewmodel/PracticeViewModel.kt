@@ -78,6 +78,16 @@ class PracticeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
+     * True while [errorState] shows a recognition error that Android's own speech settings can fix.
+     * A start error is shown in its place, so it takes the action away too. Mirrors TranscriptViewModel.
+     */
+    val errorOffersDeviceSettings: StateFlow<Boolean> = combine(
+        _startError,
+        speechRecognizerHelper.errorOffersDeviceSettings
+    ) { startError, offers -> startError == null && offers }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /**
      * Whether the microphone was refused, kept apart from [errorState].
      *
      * errorState also carries the denial text, but it is shared with unrelated

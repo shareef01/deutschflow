@@ -87,6 +87,10 @@ class RoleplayViewModel @Inject constructor(
     val partialText: StateFlow<String> = speechRecognizerHelper.partialText
     val errorState: StateFlow<String?> = speechRecognizerHelper.errorState
 
+    /** True while [errorState] is one Android's own speech settings can fix. Mirrors TranscriptViewModel. */
+    val errorOffersDeviceSettings: StateFlow<Boolean> = speechRecognizerHelper.errorOffersDeviceSettings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /**
      * The live scenario's stable id, not its display title.
      *

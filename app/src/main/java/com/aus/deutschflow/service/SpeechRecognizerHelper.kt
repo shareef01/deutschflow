@@ -21,12 +21,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
@@ -334,6 +336,10 @@ class SpeechRecognizerHelper @Inject constructor(
      * second flag to be kept in step.
      */
     val deviceSettingsMessage: StateFlow<String?> = _deviceSettingsMessage.asStateFlow()
+
+    /** The rule above, for every screen that shows [errorState]: whether to offer the action right now. */
+    val errorOffersDeviceSettings: Flow<Boolean> =
+        combine(_errorState, _deviceSettingsMessage) { error, message -> error != null && error == message }
 
     /**
      * Instantaneous input level, normalised to 0..1.

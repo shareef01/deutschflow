@@ -47,10 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aus.deutschflow.R
+import com.aus.deutschflow.ui.components.DeviceSpeechSettingsButton
 import com.aus.deutschflow.ui.components.ErrorBanner
 import com.aus.deutschflow.ui.components.GlassTextField
 import com.aus.deutschflow.ui.components.GlassmorphicCard
 import com.aus.deutschflow.ui.components.isAtConversationBottom
+import com.aus.deutschflow.ui.components.openDeviceSpeechSettings
 import kotlinx.coroutines.launch
 import com.aus.deutschflow.ui.theme.*
 import com.aus.deutschflow.ui.viewmodel.ChatMessage
@@ -76,6 +78,7 @@ fun RoleplayScreen(
     val hasApiKey by viewModel.hasApiKey.collectAsStateWithLifecycle()
     val ttsError by viewModel.ttsError.collectAsStateWithLifecycle()
     val recognitionError by viewModel.errorState.collectAsStateWithLifecycle()
+    val errorOffersDeviceSettings by viewModel.errorOffersDeviceSettings.collectAsStateWithLifecycle()
     val permissionDenied by viewModel.permissionDenied.collectAsStateWithLifecycle()
     val selectedScenario by viewModel.selectedScenario.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
@@ -374,13 +377,19 @@ fun RoleplayScreen(
                 item {
                     ErrorBanner(
                         message = message,
-                        action = if (permissionDenied) {
-                            {
-                                TextButton(onClick = { context.openAppSettings() }) {
-                                    Text(stringResource(R.string.action_open_settings))
+                        action = when {
+                            permissionDenied -> {
+                                {
+                                    TextButton(onClick = { context.openAppSettings() }) {
+                                        Text(stringResource(R.string.action_open_settings))
+                                    }
                                 }
                             }
-                        } else null
+                            errorOffersDeviceSettings -> {
+                                { DeviceSpeechSettingsButton(onClick = { openDeviceSpeechSettings(context) }) }
+                            }
+                            else -> null
+                        }
                     )
                 }
             }

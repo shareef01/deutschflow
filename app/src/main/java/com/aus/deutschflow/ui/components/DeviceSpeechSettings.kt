@@ -4,6 +4,14 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.aus.deutschflow.R
 
 /**
  * Where "Open device settings" goes: language settings, then voice input settings, then the Settings app
@@ -44,4 +52,16 @@ fun openDeviceSpeechSettings(context: Context): Boolean {
         if (started) return true
     }
     return false
+}
+
+/** The "Open device settings" action of the speech-error banner, the same on every screen that records. */
+@Composable
+internal fun DeviceSpeechSettingsButton(onClick: () -> Unit) {
+    // Wraps rather than clips at large font scales; 48 dp is the floor for the target.
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+    ) {
+        Text(stringResource(R.string.speech_action_open_device_settings))
+    }
 }
