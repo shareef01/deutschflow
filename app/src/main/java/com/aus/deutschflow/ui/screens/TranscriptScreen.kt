@@ -384,15 +384,7 @@ private fun TranscriptContent(
                                 }
                             }
                             errorOffersDeviceSettings -> {
-                                {
-                                    // Wraps rather than clips at large font scales; 48 dp is the floor for the target.
-                                    TextButton(
-                                        onClick = onOpenDeviceSettings,
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                    ) {
-                                        Text(stringResource(R.string.speech_action_open_device_settings))
-                                    }
-                                }
+                                { DeviceSpeechSettingsButton(onClick = onOpenDeviceSettings) }
                             }
                             else -> null
                         }

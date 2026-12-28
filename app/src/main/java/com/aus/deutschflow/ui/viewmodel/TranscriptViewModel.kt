@@ -51,10 +51,7 @@ class TranscriptViewModel @Inject constructor(
      * installed on this device, or downloadable). Derived from the message itself, so it can never outlive
      * the error it belongs to.
      */
-    val errorOffersDeviceSettings: StateFlow<Boolean> = combine(
-        speechRecognizerHelper.errorState,
-        speechRecognizerHelper.deviceSettingsMessage
-    ) { error, settingsMessage -> error != null && error == settingsMessage }
+    val errorOffersDeviceSettings: StateFlow<Boolean> = speechRecognizerHelper.errorOffersDeviceSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val ttsError: StateFlow<String?> = ttsHelper.error
 
