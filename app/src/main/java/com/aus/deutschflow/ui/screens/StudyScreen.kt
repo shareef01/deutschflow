@@ -2,6 +2,7 @@ package com.aus.deutschflow.ui.screens
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -303,6 +304,10 @@ private fun StudySessionContent(
     // In a short viewport (phone landscape, with or without the error banner) the banner, header,
     // progress bar and grade buttons use up the height and the weighted card shrank to nothing.
     // There the whole sitting scrolls instead, and the card keeps a fixed readable height.
+    // The grade buttons are at the bottom of it, so a new card starts from the top again: left where
+    // the last grade was tapped, the new word sat above the screen. The item is part of the key
+    // because Again on the last card deals the same card back with a new schedule.
+    val sittingScroll = rememberSaveable(currentIndex, currentItem, saver = ScrollState.Saver) { ScrollState(0) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val hasBanner = reviewError != null || ttsError != null
@@ -310,7 +315,7 @@ private fun StudySessionContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .then(if (compact) Modifier.verticalScroll(sittingScroll) else Modifier)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
