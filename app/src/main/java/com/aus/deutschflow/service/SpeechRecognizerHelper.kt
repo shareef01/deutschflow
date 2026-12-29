@@ -630,6 +630,7 @@ class SpeechRecognizerHelper @Inject constructor(
      * Android 14 releases destroy() drops the service connection at once. Destroying first loses the request
      * there and crashes Android 13, outside any try-catch here. So the release queues up behind the request.
      * It holds on to its own recognizer: a newer attempt may own [speechRecognizer] by the time it runs.
+     * A cancel() already queued ahead of the request finds no recognizer left to destroy.
      */
     private fun teardownAfterDownloadRequest() {
         finishStartup()
@@ -724,6 +725,7 @@ class SpeechRecognizerHelper @Inject constructor(
             when (error) {
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
                     requestLanguageDownload()
+                    teardownAfterDownloadRequest()
                     val message = messageFor(error)
                     _errorState.value = message
                     _deviceSettingsMessage.value = message
