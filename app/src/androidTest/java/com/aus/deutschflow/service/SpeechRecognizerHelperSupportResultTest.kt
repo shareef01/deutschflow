@@ -225,6 +225,20 @@ class SpeechRecognizerHelperSupportResultTest {
         assertEquals(message, helper.deviceSettingsMessage.value)
     }
 
+    /** Leaving the screen queues a cancel(); if the engine's error arrives first, that runs before the request. */
+    @Test
+    fun engineErrorLanguageUnavailable_whileLeaving_stillHandlesTheRequestBeforeTheRelease() {
+        val recognizer = startSession()
+        val listener = instrumentationListener()
+        instrumentation.runOnMainSync {
+            helper.cancel()
+            listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(listOf("requested", "handled", "released"), seam.events.toList())
+        assertEquals(listOf(recognizer), seam.released.toList())
+    }
+
     @Test
     fun engineErrorLanguageNotSupported_isUnsupportedWithoutDeviceSettings() {
         val listener = instrumentationListener()
