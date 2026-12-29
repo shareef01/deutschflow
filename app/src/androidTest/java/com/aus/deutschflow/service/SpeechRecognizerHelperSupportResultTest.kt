@@ -2,6 +2,8 @@ package com.aus.deutschflow.service
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
@@ -9,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aus.deutschflow.R
 import com.aus.deutschflow.awaitCondition
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
@@ -43,16 +46,28 @@ class SpeechRecognizerHelperSupportResultTest {
     private class FakeSeam : SpeechRecognitionPlatformSeam {
         val downloads = AtomicInteger(0)
         val starts = AtomicInteger(0)
+        val created = CopyOnWriteArrayList<SpeechRecognizer>()
+        val released = CopyOnWriteArrayList<SpeechRecognizer>()
+        val events = CopyOnWriteArrayList<String>()
         @Volatile var downloadThrows = false
         override fun isOnDeviceRecognitionAvailable(context: Context) = true
-        override fun createOnDeviceRecognizer(context: Context): SpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        override fun createOnDeviceRecognizer(context: Context): SpeechRecognizer =
+            SpeechRecognizer.createSpeechRecognizer(context).also { created += it }
         override fun checkRecognitionSupport(recognizer: SpeechRecognizer, intent: Intent, executor: Executor, callback: (SupportResult) -> Unit) = Unit
         override fun triggerModelDownload(recognizer: SpeechRecognizer, intent: Intent) {
             downloads.incrementAndGet()
+            events += "requested"
+            // Like SpeechRecognizer itself, which only queues the request on the main thread.
+            Handler(Looper.getMainLooper()).post { events += "handled" }
             if (downloadThrows) throw IllegalStateException("platform refused the download request")
         }
         override fun startRecognition(recognizer: SpeechRecognizer, intent: Intent, listener: RecognitionListener) {
             starts.incrementAndGet()
+        }
+        override fun release(recognizer: SpeechRecognizer) {
+            events += "released"
+            released += recognizer
+            super.release(recognizer)
         }
     }
 
@@ -74,6 +89,15 @@ class SpeechRecognizerHelperSupportResultTest {
 
     private fun handle(result: SupportResult) {
         instrumentation.runOnMainSync { helper.handleSupportResult(recognizer!!, intent, helper.currentGeneration, result) }
+    }
+
+    /** Starts an attempt that owns a recognizer, and forgets what happened before it. */
+    private fun startSession(): SpeechRecognizer {
+        instrumentation.runOnMainSync { helper.startListening("de-DE") }
+        instrumentation.waitForIdleSync()
+        seam.events.clear()
+        seam.released.clear()
+        return seam.created.last()
     }
 
     private fun s(id: Int) = context.getString(id)
@@ -118,6 +142,37 @@ class SpeechRecognizerHelperSupportResultTest {
         assertEquals(message, helper.deviceSettingsMessage.value)
         assertEquals(1, seam.downloads.get())
         assertEquals(0, seam.starts.get())
+    }
+
+    /**
+     * On Android 13 a recognizer destroyed before it has handled a queued download request crashes the app;
+     * early Android 14 releases drop the request.
+     */
+    @Test
+    fun theRecognizerIsReleasedOnlyAfterItHandledTheDownloadRequest() {
+        listOf(SupportResult.Supported(isInstalled = false), SupportResult.NotInstalledUnknownCatalog).forEach { result ->
+            val recognizer = startSession()
+            instrumentation.runOnMainSync {
+                helper.handleSupportResult(recognizer, intent, helper.currentGeneration, result)
+            }
+            instrumentation.waitForIdleSync()
+            assertEquals("$result", listOf("requested", "handled", "released"), seam.events.toList())
+            assertEquals("$result", listOf(recognizer), seam.released.toList())
+            assertFalse(helper.isStarting.value)
+        }
+    }
+
+    @Test
+    fun aNewAttemptRightAfterADownloadRequest_keepsItsOwnRecognizer() {
+        val first = startSession()
+        instrumentation.runOnMainSync {
+            helper.handleSupportResult(first, intent, helper.currentGeneration, SupportResult.NotInstalledUnknownCatalog)
+            helper.startListening("de-DE")
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(2, seam.created.size)
+        assertEquals("only the first attempt's recognizer is released", listOf(first), seam.released.toList())
+        assertTrue(helper.isStarting.value)
     }
 
     @Test

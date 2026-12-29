@@ -161,6 +161,13 @@ interface SpeechRecognitionPlatformSeam {
         recognizer.setRecognitionListener(listener)
         recognizer.startListening(intent)
     }
+    fun release(recognizer: SpeechRecognizer) {
+        try {
+            recognizer.cancel()
+        } finally {
+            recognizer.destroy()
+        }
+    }
 }
 
 internal object DefaultSpeechRecognitionPlatformSeam : SpeechRecognitionPlatformSeam {
@@ -460,7 +467,7 @@ class SpeechRecognizerHelper @Inject constructor(
                         // The engine lists the language as downloadable: ask for it, do not record prematurely.
                         showSetupError(R.string.speech_error_language_unavailable, offerDeviceSettings = true)
                         requestDownload(recognizer, intent)
-                        teardownRecognizer()
+                        teardownAfterDownloadRequest()
                     }
                 }
                 is SupportResult.DownloadInProgress -> {
@@ -473,7 +480,7 @@ class SpeechRecognizerHelper @Inject constructor(
                     // start the download on engines that honour it; the message tells the user the real fix.
                     showSetupError(R.string.speech_error_language_not_installed, offerDeviceSettings = true)
                     requestDownload(recognizer, intent)
-                    teardownRecognizer()
+                    teardownAfterDownloadRequest()
                 }
                 is SupportResult.Unsupported -> {
                     // The engine published a populated catalog and this dialect is not in it.
@@ -611,12 +618,26 @@ class SpeechRecognizerHelper @Inject constructor(
      */
     private fun teardownRecognizer() {
         finishStartup()
-        val recognizer = speechRecognizer
+        val recognizer = speechRecognizer ?: return
         speechRecognizer = null
-        try {
-            recognizer?.cancel()
-        } finally {
-            recognizer?.destroy()
+        platformSeam.release(recognizer)
+    }
+
+    /**
+     * [teardownRecognizer] for a recognizer that was just asked for a download.
+     *
+     * [SpeechRecognizer.triggerModelDownload] only queues the request on the main thread, and up to early
+     * Android 14 releases destroy() drops the service connection at once. Destroying first loses the request
+     * there and crashes Android 13, outside any try-catch here. So the release queues up behind the request.
+     * It holds on to its own recognizer: a newer attempt may own [speechRecognizer] by the time it runs.
+     */
+    private fun teardownAfterDownloadRequest() {
+        finishStartup()
+        val recognizer = speechRecognizer ?: return
+        speechRecognizer = null
+        mainHandler.post {
+            runCatching { platformSeam.release(recognizer) }
+                .onFailure { Log.w(TAG, "Could not release the recognizer", it) }
         }
     }
 
