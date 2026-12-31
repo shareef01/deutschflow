@@ -28,7 +28,7 @@ archCoreTesting = "2.2.0"
 # androidTest classpath too, where room-testing 2.8.4 then dies at runtime with an
 # AbstractMethodError on FieldBundle$$serializer. Held forward for everyone.
 kotlinxSerialization = "1.13.0"
-json = "20260814"
+json = "20261213"
 hiltNavigationCompose = "1.4.0"
 glance = "1.2.0"
 datastore = "1.3.0"
