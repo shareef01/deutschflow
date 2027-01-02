@@ -34,7 +34,7 @@
     "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.1.11",
     "typescript": "^5.8.3",
-    "typescript-eslint": "^8.77.0",
+    "typescript-eslint": "^8.78.0",
     "vitest": "^5.1.2"
   },
   "overrides": {
